@@ -173,7 +173,7 @@ This project is licensed under the **Apache License 2.0** — see [LICENSE](./LI
 
 Built by **[Anika Tech Solution Ltd](https://github.com/anika-tech-solution-ltd)** — specialist Microsoft 365, SharePoint and Anthropic Claude consultancy.
 
-Lead: **Arvind Gupta** — Principal Consultant. 15+ years enterprise SharePoint and M365 delivery. Microsoft Certified (AI-103, AB-650, MS-900, PL-900).
+Lead: **Arvind Gupta** — Principal Consultant. 15+ years enterprise SharePoint and M365 delivery. Microsoft Certified (AB-100,AI-103, AB-650, MS-900, PL-900).
 
 **Website**: [anikatechsolution.co.uk](https://anikatechsolution.co.uk)
 
