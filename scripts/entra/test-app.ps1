@@ -84,6 +84,13 @@ if ($secret -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$') {
         "(shown only once at creation; create a new secret if you no longer have it).")
     exit 1
 }
+if ($secret.Length -lt 30) {
+    # Entra secret values are ~40 characters. A tiny value almost always means the paste failed
+    # (e.g. Ctrl+V into a hidden prompt captured the control character, not the text).
+    Write-Result FAIL "Client secret" ("Only $($secret.Length) character(s) read from $source - the paste did not " +
+        "work. Copy the secret Value and re-run with -FromClipboard.")
+    exit 1
+}
 Write-Result PASS "Client secret read from $source" "$($secret.Length) characters (value not shown)"
 
 # --- 2. App-only token -------------------------------------------------------------------------
