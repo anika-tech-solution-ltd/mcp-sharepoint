@@ -10,9 +10,12 @@ import os
 
 import pytest
 
+# Test-run switches, not server configuration.
+_KEEP = {"MCPSP_UPDATE_SNAPSHOTS"}
+
 
 @pytest.fixture(autouse=True)
 def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in list(os.environ):
-        if key.startswith(("MCPSP_", "ONBOARD_")) and not key.startswith("MCPSP_LIVE_"):
+        if key.startswith(("MCPSP_", "ONBOARD_")) and key not in _KEEP and not key.startswith("MCPSP_LIVE_"):
             monkeypatch.delenv(key, raising=False)

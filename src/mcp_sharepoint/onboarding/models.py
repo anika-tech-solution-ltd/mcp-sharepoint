@@ -27,18 +27,6 @@ class ShopifyCustomer:
         return tag.lower() in {t.lower() for t in self.tags}
 
 
-@dataclass(frozen=True)
-class DirectoryUser:
-    id: str
-    user_principal_name: str
-    user_type: str  # "Guest" or "Member"
-    mail: str | None = None
-
-    @property
-    def is_guest(self) -> bool:
-        return self.user_type.lower() == "guest"
-
-
 class Outcome(StrEnum):
     ONBOARDED = "onboarded"  # guest invited (or found) and added to the catalog site
     SKIPPED = "skipped"  # not eligible yet; re-checked on the next run

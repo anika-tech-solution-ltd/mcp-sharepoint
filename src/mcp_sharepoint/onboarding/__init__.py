@@ -10,8 +10,8 @@ from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from ..graph import GraphClient, MsalTokenProvider
+from ..registration.directory import GraphDirectory, SharePointSiteAccess
 from .config import OnboardingBackend, OnboardingSettings
-from .directory import GraphDirectory, SharePointSiteAccess
 from .fakes import FakeCustomerSource, FakeDirectory, FakeSiteAccess
 from .shopify import ShopifyClient
 from .worker import OnboardingWorker

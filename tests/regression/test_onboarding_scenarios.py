@@ -15,7 +15,8 @@ import pytest
 
 from mcp_sharepoint.onboarding import OnboardingSettings, OnboardingWorker
 from mcp_sharepoint.onboarding.fakes import FakeCustomerSource, FakeDirectory, FakeSiteAccess
-from mcp_sharepoint.onboarding.models import DirectoryUser, ShopifyCustomer
+from mcp_sharepoint.onboarding.models import ShopifyCustomer
+from mcp_sharepoint.registration.models import DirectoryUser
 
 SCENARIOS = sorted((Path(__file__).parent / "scenarios" / "onboarding").glob("*.json"))
 LOADED = [(p.stem, json.loads(p.read_text(encoding="utf-8"))) for p in SCENARIOS]

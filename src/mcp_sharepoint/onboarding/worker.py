@@ -15,8 +15,8 @@ import logging
 import time
 
 from ..graph import GraphError
+from ..registration.directory import Directory, SiteAccess
 from .config import OnboardingSettings
-from .directory import Directory, SiteAccess
 from .eligibility import evaluate, normalise_email, search_query
 from .models import CustomerResult, Outcome, RunSummary, ShopifyCustomer
 from .shopify import CustomerSource, ShopifyError

@@ -1,11 +1,14 @@
-"""Entra ID guest accounts and SharePoint site access for the onboarding worker.
+"""Entra ID guest accounts and SharePoint site access, using the registration (write) app.
 
-Permissions the onboarding app needs (application permissions, admin consented):
+Permissions the registration app needs (application permissions, admin consented):
 
 * Microsoft Graph ``User.Invite.All``: create guest invitations
-* Microsoft Graph ``User.Read.All``: find an existing guest by email (keeps re-runs idempotent)
-* SharePoint ``Sites.Selected`` + a ``fullcontrol`` grant on the catalog site only, to add
-  people to the site's Visitors group (Graph cannot change SharePoint group membership).
+* Microsoft Graph ``User.Read.All``: find an existing user by email (keeps calls idempotent)
+* SharePoint ``Sites.Selected`` + a ``fullcontrol`` grant on each managed site only, to change
+  its Visitors group (Graph cannot change SharePoint group membership)
+* Directory role *Guest Inviter* (works even when guest invitations are limited to admins)
+
+See scripts/entra/register-write-app.ps1.
 """
 
 from __future__ import annotations
@@ -13,12 +16,16 @@ from __future__ import annotations
 import logging
 from typing import Protocol
 
-from ..graph import GraphClient, GraphError
+from ..graph import GraphClient, GraphError, NotFoundError
 from .models import DirectoryUser
 
 logger = logging.getLogger(__name__)
 
-_USER_FIELDS = "id,userPrincipalName,userType,mail"
+_USER_FIELDS = "id,userPrincipalName,userType,mail,externalUserState,accountEnabled,createdDateTime"
+_VERBOSE = {
+    "Accept": "application/json;odata=verbose",
+    "Content-Type": "application/json;odata=verbose",
+}
 
 
 class Directory(Protocol):
@@ -29,6 +36,10 @@ class Directory(Protocol):
 
 class SiteAccess(Protocol):
     async def add_visitor(self, site_url: str, user: DirectoryUser) -> None: ...
+
+    async def remove_visitor(self, site_url: str, user: DirectoryUser) -> None: ...
+
+    async def is_visitor(self, site_url: str, user: DirectoryUser) -> bool: ...
 
 
 def _odata_literal(value: str) -> str:
@@ -41,13 +52,20 @@ def _user(body: dict) -> DirectoryUser:
         user_principal_name=body.get("userPrincipalName") or "",
         user_type=body.get("userType") or "",
         mail=body.get("mail"),
+        invitation_state=body.get("externalUserState"),
+        account_enabled=body.get("accountEnabled"),
+        created=body.get("createdDateTime"),
     )
+
+
+def login_name(user: DirectoryUser) -> str:
+    return f"i:0#.f|membership|{user.user_principal_name}"
 
 
 class GraphDirectory:
     def __init__(self, graph: GraphClient, *, send_invitation_email: bool = True) -> None:
         self._graph = graph
-        self._send_email = send_invitation_email
+        self.send_invitation_email = send_invitation_email
 
     async def find_user_by_email(self, email: str) -> DirectoryUser | None:
         literal = _odata_literal(email.lower())
@@ -75,7 +93,7 @@ class GraphDirectory:
                 "invitedUserEmailAddress": email,
                 "invitedUserDisplayName": display_name,
                 "inviteRedirectUrl": redirect_url,
-                "sendInvitationMessage": self._send_email,
+                "sendInvitationMessage": self.send_invitation_email,
             },
         )
         invited_id = (body.get("invitedUser") or {}).get("id")
@@ -86,26 +104,53 @@ class GraphDirectory:
 
 
 class SharePointSiteAccess:
-    """Adds users to a site's Visitors (read) group through SharePoint REST.
+    """Read access = membership of the site's Visitors group, via SharePoint REST.
 
     ``clients`` maps a site URL to a client whose base URL is ``<site>/_api`` and whose token
     is for ``https://<tenant>.sharepoint.com/.default`` (certificate-based app-only).
     """
 
     def __init__(self, clients: dict[str, GraphClient]) -> None:
-        self._clients = clients
+        self._clients = {url.rstrip("/").lower(): c for url, c in clients.items()}
 
-    async def add_visitor(self, site_url: str, user: DirectoryUser) -> None:
-        client = self._clients.get(site_url)
+    def _client(self, site_url: str) -> GraphClient:
+        client = self._clients.get(site_url.rstrip("/").lower())
         if client is None:
             raise GraphError(f"No SharePoint client configured for {site_url}", code="siteNotConfigured")
-        login = f"i:0#.f|membership|{user.user_principal_name}"
+        return client
+
+    @staticmethod
+    def _login_param(user: DirectoryUser) -> dict[str, str]:
+        return {"@v": f"'{_odata_literal(login_name(user))}'"}
+
+    async def add_visitor(self, site_url: str, user: DirectoryUser) -> None:
         # Adding someone already in the group is a no-op, so this is safe to repeat.
-        await client.post(
+        await self._client(site_url).post(
             "web/AssociatedVisitorGroup/users",
-            json={"__metadata": {"type": "SP.User"}, "LoginName": login},
-            headers={
-                "Accept": "application/json;odata=verbose",
-                "Content-Type": "application/json;odata=verbose",
-            },
+            json={"__metadata": {"type": "SP.User"}, "LoginName": login_name(user)},
+            headers=_VERBOSE,
         )
+
+    async def remove_visitor(self, site_url: str, user: DirectoryUser) -> None:
+        await self._client(site_url).post(
+            "web/AssociatedVisitorGroup/users/removeByLoginName(@v)",
+            json=None,
+            params=self._login_param(user),
+            headers=_VERBOSE,
+        )
+
+    async def is_visitor(self, site_url: str, user: DirectoryUser) -> bool:
+        try:
+            await self._client(site_url).get(
+                "web/AssociatedVisitorGroup/users/getByLoginName(@v)",
+                params=self._login_param(user),
+                headers=_VERBOSE,
+            )
+        except NotFoundError:
+            return False
+        except GraphError as exc:
+            # Some SharePoint versions report a missing user as an error other than 404.
+            if "cannot be found" in exc.message.lower():
+                return False
+            raise
+        return True

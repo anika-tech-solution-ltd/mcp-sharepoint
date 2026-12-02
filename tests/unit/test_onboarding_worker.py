@@ -4,7 +4,8 @@ import pytest
 
 from mcp_sharepoint.onboarding import OnboardingSettings, OnboardingWorker
 from mcp_sharepoint.onboarding.fakes import FakeCustomerSource, FakeDirectory, FakeSiteAccess
-from mcp_sharepoint.onboarding.models import DirectoryUser, Outcome, ShopifyCustomer
+from mcp_sharepoint.onboarding.models import Outcome, ShopifyCustomer
+from mcp_sharepoint.registration.models import DirectoryUser
 
 pytestmark = pytest.mark.unit
 

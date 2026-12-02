@@ -5,8 +5,8 @@ import pytest
 import respx
 
 from mcp_sharepoint.graph import GraphClient, GraphError, StaticTokenProvider
-from mcp_sharepoint.onboarding.directory import GraphDirectory, SharePointSiteAccess
-from mcp_sharepoint.onboarding.models import DirectoryUser
+from mcp_sharepoint.registration.directory import GraphDirectory, SharePointSiteAccess
+from mcp_sharepoint.registration.models import DirectoryUser
 
 pytestmark = pytest.mark.unit
 
@@ -92,3 +92,47 @@ async def test_add_visitor_refuses_unconfigured_site():
         await SharePointSiteAccess({}).add_visitor(
             "https://x.sharepoint.com/sites/other", DirectoryUser("g", "u", "Guest")
         )
+
+
+@respx.mock
+async def test_is_visitor_and_remove_use_encoded_login_name():
+    sp = GraphClient(StaticTokenProvider(), base_url=f"{SITE}/_api", max_retries=0)
+    access = SharePointSiteAccess({SITE.upper(): sp})  # lookup is case-insensitive
+    user = DirectoryUser("g1", "o'neil_example.com#EXT#@t.onmicrosoft.com", "Guest")
+    get = respx.get(f"{SITE}/_api/web/AssociatedVisitorGroup/users/getByLoginName(@v)").mock(
+        side_effect=[
+            httpx.Response(200, json={"d": {"Id": 7}}),
+            httpx.Response(
+                404, json={"error": {"code": "-2146232832", "message": {"value": "User cannot be found."}}}
+            ),
+            httpx.Response(500, json={"error": {"code": "x", "message": {"value": "User cannot be found."}}}),
+            httpx.Response(403, json={"error": {"code": "x", "message": {"value": "Access denied."}}}),
+        ]
+    )
+    assert await access.is_visitor(SITE, user) is True
+    assert (
+        get.calls.last.request.url.params["@v"]
+        == "'i:0#.f|membership|o''neil_example.com#EXT#@t.onmicrosoft.com'"
+    )
+    assert await access.is_visitor(SITE, user) is False
+    assert await access.is_visitor(SITE, user) is False
+    with pytest.raises(GraphError):
+        await access.is_visitor(SITE, user)
+
+    remove = respx.post(f"{SITE}/_api/web/AssociatedVisitorGroup/users/removeByLoginName(@v)").mock(
+        return_value=httpx.Response(200, json={})
+    )
+    await access.remove_visitor(SITE, user)
+    assert remove.calls.last.request.url.params["@v"].startswith("'i:0#.f|membership|o''neil")
+    await sp.aclose()
+
+
+@respx.mock
+async def test_directory_user_carries_invitation_state(directory):
+    respx.get(f"{G}/users").mock(
+        return_value=httpx.Response(
+            200, json={"value": [{**GUEST, "externalUserState": "Accepted", "accountEnabled": True}]}
+        )
+    )
+    user = await directory.find_user_by_email("a@example.com")
+    assert (user.invitation_state, user.account_enabled) == ("Accepted", True)

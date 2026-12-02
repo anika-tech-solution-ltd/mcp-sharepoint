@@ -79,14 +79,15 @@ class GraphClient:
         self,
         path: str,
         *,
-        json: dict[str, Any],
+        json: dict[str, Any] | None,
+        params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """POST to a path relative to ``base_url`` (absolute URLs are not accepted for writes)."""
         if path.startswith(("http://", "https://")):
             raise InvalidInputError("POST only accepts paths relative to the configured endpoint.")
         url = f"{self.base_url}/{path.lstrip('/')}"
-        return await self._request("POST", url, params=None, headers=headers, json=json)
+        return await self._request("POST", url, params=params, headers=headers, json=json)
 
     async def _request(
         self,
