@@ -93,3 +93,18 @@ def test_check_registration_cli(monkeypatch):
     result = CliRunner().invoke(app, ["check-registration", "--email", "learner@example.com"])
     assert result.exit_code == 0, result.output
     assert "PASS  Graph" in result.output and "PASS  SharePoint" in result.output
+    assert "would accept learner@example.com" in result.output
+
+
+def test_check_registration_cli_staff_email_is_info_not_failure(monkeypatch):
+    monkeypatch.setenv("MCPSP_REGISTRATION_ENABLED", "true")
+    monkeypatch.setenv("MCPSP_REGISTRATION_CATALOG_SITE_URL", SITE)
+    monkeypatch.setenv("MCPSP_ALLOWED_EMAIL_DOMAINS", "contoso.com")
+    for email, reason in [
+        ("admin@contoso.com", "staff accounts"),  # blocked domain
+        ("sam@partner.example", "member (staff) account"),  # member with an external mail
+    ]:
+        result = CliRunner().invoke(app, ["check-registration", "--email", email])
+        assert result.exit_code == 0, result.output
+        assert "PASS  Graph" in result.output and "FAIL" not in result.output
+        assert f"would refuse {email}" in result.output and reason in result.output

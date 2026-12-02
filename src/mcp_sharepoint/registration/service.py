@@ -71,6 +71,10 @@ class RegistrationService:
             )
         return email
 
+    def check_email(self, email: str) -> str:
+        """Normalise and validate an email the way every tool does; raises InvalidInputError."""
+        return self._email(email)
+
     def _site(self, site_url: str | None) -> str:
         if not site_url:
             return self.catalog_site

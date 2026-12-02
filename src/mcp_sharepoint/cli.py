@@ -132,6 +132,7 @@ def check_registration(
     """Read-only check of the registration (write) app: certificate, Graph lookup, site access."""
     import anyio
 
+    from .graph import GraphError
     from .registration import build_registration_service
     from .registration.directory import SharePointSiteAccess
 
@@ -147,12 +148,26 @@ def check_registration(
         failed = 0
         try:
             try:
-                status = await service.status(email)
-                detail = f"{status.user_type} ({status.invitation_state})" if status.exists else "not found"
+                # Raw lookup: tests the certificate and Graph rights whatever the email's domain.
+                user = await service.directory.find_user_by_email(email.strip().lower())
+                detail = f"{user.user_type} ({user.invitation_state or 'n/a'})" if user else "not found"
                 typer.secho(f"PASS  Graph: certificate token + user lookup for {email}: {detail}", fg="green")
             except Exception as exc:  # report and continue
                 failed += 1
                 typer.secho(f"FAIL  Graph: {exc}", fg="red")
+            else:
+                # What the registration tools would do with this email (not a failure of the app).
+                refusal = None
+                try:
+                    service.check_email(email)
+                except GraphError as exc:
+                    refusal = str(exc)
+                if refusal is None and user is not None and not user.is_guest:
+                    refusal = "member (staff) account; registration tools only manage guests"
+                if refusal:
+                    typer.secho(f"INFO  Registration tools would refuse {email}: {refusal}", fg="yellow")
+                else:
+                    typer.secho(f"INFO  Registration tools would accept {email}", fg="cyan")
             for site in service.managed_sites:
                 try:
                     access = service.site_access
