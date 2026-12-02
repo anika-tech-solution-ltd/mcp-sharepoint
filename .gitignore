@@ -34,3 +34,7 @@ scripts/gcp/config.env
 # Entra registration summary (tenant/app ids)
 scripts/entra/registration.json
 scripts/entra/registration-write.json
+
+# Local notes with keys/ids: never commit
+mcp-server-keys-*.txt
+*-keys*.txt
