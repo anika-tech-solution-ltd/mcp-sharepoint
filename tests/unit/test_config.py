@@ -143,3 +143,12 @@ def test_registration_misconfiguration_is_rejected(override, message):
 
 def test_registration_disabled_needs_nothing():
     assert Settings(_env_file=None).registration_enabled is False
+
+
+def test_registration_certificate_can_come_from_a_file(tmp_path):
+    pem = tmp_path / "cert.pem"
+    pem.write_text("-----BEGIN PRIVATE KEY-----\nabc\n", encoding="utf-8")
+    s = Settings(_env_file=None, registration_client_certificate_file=str(pem))
+    assert s.registration_client_certificate_pem.get_secret_value().startswith("-----BEGIN")
+    with pytest.raises(ValueError, match="cannot be read"):
+        Settings(_env_file=None, registration_client_certificate_file=str(tmp_path / "missing.pem"))

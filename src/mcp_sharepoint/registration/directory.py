@@ -139,6 +139,13 @@ class SharePointSiteAccess:
             headers=_VERBOSE,
         )
 
+    async def visitor_group(self, site_url: str) -> str:
+        """Title of the site's Visitors group (a read-only probe of the app's site access)."""
+        body = await self._client(site_url).get(
+            "web/AssociatedVisitorGroup", params={"$select": "Title"}, headers=_VERBOSE
+        )
+        return str((body.get("d") or body).get("Title") or "")
+
     async def is_visitor(self, site_url: str, user: DirectoryUser) -> bool:
         try:
             await self._client(site_url).get(

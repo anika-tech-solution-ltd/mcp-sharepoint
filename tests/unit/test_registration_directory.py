@@ -136,3 +136,13 @@ async def test_directory_user_carries_invitation_state(directory):
     )
     user = await directory.find_user_by_email("a@example.com")
     assert (user.invitation_state, user.account_enabled) == ("Accepted", True)
+
+
+@respx.mock
+async def test_visitor_group_probe():
+    sp = GraphClient(StaticTokenProvider(), base_url=f"{SITE}/_api", max_retries=0)
+    respx.get(f"{SITE}/_api/web/AssociatedVisitorGroup").mock(
+        return_value=httpx.Response(200, json={"d": {"Title": "CourseCatalog Visitors"}})
+    )
+    assert await SharePointSiteAccess({SITE: sp}).visitor_group(SITE) == "CourseCatalog Visitors"
+    await sp.aclose()

@@ -84,3 +84,12 @@ async def test_registration_service_live_wiring_shares_sharepoint_token_provider
     assert svc.directory._graph._tokens._scopes == ["https://graph.microsoft.com/.default"]
     assert "anikatechsolution.co.uk" in svc.blocked_domains
     await svc.aclose()
+
+
+def test_check_registration_cli(monkeypatch):
+    assert CliRunner().invoke(app, ["check-registration"]).exit_code == 2  # not enabled
+    monkeypatch.setenv("MCPSP_REGISTRATION_ENABLED", "true")
+    monkeypatch.setenv("MCPSP_REGISTRATION_CATALOG_SITE_URL", SITE)
+    result = CliRunner().invoke(app, ["check-registration", "--email", "learner@example.com"])
+    assert result.exit_code == 0, result.output
+    assert "PASS  Graph" in result.output and "PASS  SharePoint" in result.output

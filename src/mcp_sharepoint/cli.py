@@ -125,6 +125,54 @@ def onboard_check_config() -> None:
     typer.secho("Onboarding configuration OK", fg=typer.colors.GREEN)
 
 
+@app.command("check-registration")
+def check_registration(
+    email: str = typer.Option("nobody@example.com", help="Email to look up (read-only)."),
+) -> None:
+    """Read-only check of the registration (write) app: certificate, Graph lookup, site access."""
+    import anyio
+
+    from .registration import build_registration_service
+    from .registration.directory import SharePointSiteAccess
+
+    settings = _load()
+    if not settings.registration_enabled:
+        typer.secho(
+            "Set MCPSP_REGISTRATION_ENABLED=true and the MCPSP_REGISTRATION_* values", fg="red", err=True
+        )
+        raise typer.Exit(code=2)
+
+    async def _run() -> int:
+        service = build_registration_service(settings)
+        failed = 0
+        try:
+            try:
+                status = await service.status(email)
+                detail = f"{status.user_type} ({status.invitation_state})" if status.exists else "not found"
+                typer.secho(f"PASS  Graph: certificate token + user lookup for {email}: {detail}", fg="green")
+            except Exception as exc:  # report and continue
+                failed += 1
+                typer.secho(f"FAIL  Graph: {exc}", fg="red")
+            for site in service.managed_sites:
+                try:
+                    access = service.site_access
+                    if isinstance(access, SharePointSiteAccess):
+                        title = await access.visitor_group(site)
+                    else:
+                        title = "(fake backend)"
+                    typer.secho(f"PASS  SharePoint {site}: Visitors group '{title}'", fg="green")
+                except Exception as exc:
+                    failed += 1
+                    typer.secho(f"FAIL  SharePoint {site}: {exc}", fg="red")
+        finally:
+            await service.aclose()
+        return failed
+
+    if anyio.run(_run):
+        raise typer.Exit(code=1)
+    typer.secho("Registration app OK (invitations are not tested: they would send an email).", fg="green")
+
+
 @app.command()
 def version() -> None:
     typer.echo(__version__)

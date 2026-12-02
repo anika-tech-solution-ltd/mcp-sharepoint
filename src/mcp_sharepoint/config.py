@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from enum import StrEnum
 from functools import cached_property
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -86,6 +87,8 @@ class Settings(BaseSettings):
     registration_enabled: bool = False
     registration_client_id: str = ""
     registration_client_certificate_pem: SecretStr = SecretStr("")
+    # Local convenience: path to the PEM file instead of the PEM text (ignored if the PEM is set).
+    registration_client_certificate_file: str = ""
     registration_catalog_site_url: str = ""  # every learner gets read access here
     registration_sites: CsvList = Field(default_factory=list)  # further sites (e.g. course sites)
     registration_invite_redirect_url: str = ""
@@ -150,6 +153,17 @@ class Settings(BaseSettings):
                 )
             if any(origin == "*" for origin in self.allowed_origins):
                 problems.append("production does not allow a bare '*' in MCPSP_ALLOWED_ORIGINS")
+
+        if (
+            self.registration_client_certificate_file
+            and not self.registration_client_certificate_pem.get_secret_value()
+        ):
+            try:
+                pem = Path(self.registration_client_certificate_file).read_text(encoding="utf-8")
+            except OSError:
+                problems.append("MCPSP_REGISTRATION_CLIENT_CERTIFICATE_FILE cannot be read")
+            else:
+                self.registration_client_certificate_pem = SecretStr(pem)
 
         if self.registration_enabled:
             if not self.registration_catalog_site_url:
