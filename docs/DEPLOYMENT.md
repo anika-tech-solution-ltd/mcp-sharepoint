@@ -32,6 +32,34 @@ scripts/smoke-test.sh https://<service-url> token.txt
 
 …or open `https://<service-url>/console/`, paste the token on **Overview**, and run **Smoke tests**.
 
+## First deployment to a new project: checklist
+
+1. **Create the project** in the Google Cloud console and **link billing**. Put its id in
+   `PROJECT_ID` in `scripts/gcp/config.env`. The `SECRET_*` lines there are secret *names*;
+   `setup.sh` refuses anything that looks like a value.
+2. `gcloud auth login`, then from Git Bash: `scripts/gcp/setup.sh`. It enables the APIs, creates the
+   runtime service account, grants the build service account `roles/run.builder`, asks for the
+   read app's client id and secret (typed, hidden), and stores
+   `scripts/entra/registration-cert.pem`. Then delete that PEM file (keep a copy offline if you
+   want to run `check-*` commands locally).
+3. `scripts/gcp/deploy.sh`. The first build takes a few minutes and creates the
+   `cloud-run-source-deploy` Artifact Registry repository. It prints the service URL.
+   - Build permission error → grant `roles/run.builder` to `<project-number>-compute@developer.gserviceaccount.com`
+     and re-run.
+   - `allUsers` refused by an organisation policy → see "Why `--allow-unauthenticated`?" below.
+4. Check: `https://<url>/healthz` answers `{"status":"ok"}`; `/mcp` without a token answers 401.
+5. Token for testing (device-code sign-in as a staff user that holds the roles):
+   `python scripts/get_token.py --tenant <tenant-id> --client-id <MCP app client id> --scope api://<MCP app client id>/access_as_user --out token.txt`.
+   Tokens last about an hour.
+6. `scripts/smoke-test.sh https://<url> token.txt`, then the console (`/console/`, paste the token
+   on Overview): read tools, list writes on `IdempotencyClaims` (create, update with etag, delete),
+   `registration_find_guest`. Only then `registration_onboard_learner` with a personal address (it
+   sends a real invitation email).
+7. Hand the URL to the conversion funnel project; add its backend's client id to
+   `ALLOWED_CLIENT_APP_IDS` and redeploy.
+8. Later: set `ENABLE_CONSOLE=false` and redeploy; onboarding job (`onboarding-setup.sh`,
+   `onboarding-deploy.sh`) once the Shopify settings in `config.env` are filled in.
+
 ## Configuration reference
 
 | Variable | Purpose |
@@ -49,6 +77,11 @@ scripts/smoke-test.sh https://<service-url> token.txt
 | `MCPSP_ALLOWED_HOSTS` | Host header allowlist (set automatically by `deploy.sh`) |
 | `MCPSP_PUBLIC_BASE_URL` | Public URL; used in OAuth metadata and auto-added to allowed origins |
 | `MCPSP_ENABLE_CONSOLE` | Serve the test console at `/console/` |
+| `MCPSP_REGISTRATION_*` | Guest registration tools and the write app; see [REGISTRATION.md](REGISTRATION.md) |
+| `MCPSP_REGISTRATION_CLIENT_CERTIFICATE_PEM` | **From Secret Manager.** The write app's key + certificate (registration and list writes) |
+| `MCPSP_LIST_WRITE_ENABLED` / `_SITES` | List write tools and the only sites they may write to |
+| `MCPSP_LIST_WRITE_SCHEMA_PATH` | Records schema limiting lists, columns and value types (`academy-records-schema.json`, bundled) |
+| `MCPSP_LIST_WRITE_DELETABLE_LISTS` | Lists whose items may be deleted; empty = none. See [TOOLS.md](TOOLS.md) |
 
 ## Why `--allow-unauthenticated`?
 
