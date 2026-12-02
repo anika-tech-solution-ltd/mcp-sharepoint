@@ -19,6 +19,7 @@ there is no token and the role checks are skipped.
 | | Site |
 |---|---|
 | Writable lists (list write tools) | `https://anikatech.sharepoint.com/sites/AnikaTechAcademy` (default for `site_url`) |
+| Lists on that site (checked 2026-12-02) | AgentAuditLog, AssessmentAttempts, Bookings, Campaigns, Certificates, Communications, ConsentRecords, Contacts, CourseBatches, Courses, Enrolments, Entitlements, FunnelEvents, Leads, LearningRoadmaps, ReviewItems, Suppressions |
 | Catalog site (every learner gets read) | `https://anikatech.sharepoint.com/sites/CourseCatalog` |
 | Course sites (granted on purchase) | none yet (`MCPSP_REGISTRATION_SITES`) |
 | Readable sites (read tools) | the sites the read app has a `Sites.Selected` read grant on |
@@ -48,7 +49,7 @@ Pagination: list tools return `next_page_token`; pass it back as `page_token`.
 ## Read tools (read-only, idempotent)
 
 `site` accepts a URL (`https://anikatech.sharepoint.com/sites/AnikaTechAcademy`), a Graph site id
-(`host,guid,guid`) or `root`. `list` accepts a list title (`Registrations`) or its id (GUID).
+(`host,guid,guid`) or `root`. `list` accepts a list title (`Contacts`) or its id (GUID).
 
 ### `sharepoint_list_sites`
 Search the sites the server can read.
@@ -82,7 +83,7 @@ Query a list. **Use this first to learn a list's column internal names** (the ke
 | Arg | Type | Default | Example |
 |---|---|---|---|
 | `site` | string, required | | `https://anikatech.sharepoint.com/sites/AnikaTechAcademy` |
-| `list` | string, required | | `Registrations` |
+| `list` | string, required | | `Contacts` |
 | `filter` | OData `$filter` | | `fields/Email eq 'asha@example.com'` |
 | `order_by` | OData `$orderby` | | `fields/Modified desc` |
 | `fields` | string[] | all | `["Title", "Email", "Status"]` |
@@ -133,7 +134,7 @@ duplicate matters (e.g. one registration per email), query with `sharepoint_list
 `filter` first, then create or update.
 
 ```json
-{"list": "Registrations",
+{"list": "Contacts",
  "fields": {"Title": "Asha Patel", "Email": "asha@example.com", "Status": "Registered"}}
 ```
 
@@ -173,9 +174,11 @@ group), managed sites only, all idempotent.
 
 ## Typical flows
 
+Column names below (`Email`, `Status`) are illustrative: read a real item first to get each list's internal names.
+
 **New learner registers** (one row per learner in a list, plus catalog access):
-1. `sharepoint_list_items` `{site: AnikaTechAcademy, list: "Registrations", filter: "fields/Email eq 'asha@example.com'"}`
-2. none found → `sharepoint_create_item` `{list: "Registrations", fields: {...}}`; found → `sharepoint_update_item`
+1. `sharepoint_list_items` `{site: AnikaTechAcademy, list: "Contacts", filter: "fields/Email eq 'asha@example.com'"}`
+2. none found → `sharepoint_create_item` `{list: "Contacts", fields: {...}}`; found → `sharepoint_update_item`
 3. `registration_onboard_learner` `{email, display_name}`
 4. `sharepoint_update_item` with the outcome (e.g. `Status: "Invited"`)
 
