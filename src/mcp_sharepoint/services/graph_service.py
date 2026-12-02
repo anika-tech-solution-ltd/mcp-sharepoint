@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from ..graph.client import GraphClient
-from ..graph.errors import InvalidInputError
 from ..models import ItemsPage, ListItem, ListsPage, ListSummary, SiteDetail, SitesPage, SiteSummary
-from .identifiers import item_segment, list_segment, site_path
+from .identifiers import field_names, item_segment, list_segment, site_path
 
-_FIELD_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,254}$")
 # Graph refuses $filter / $orderby on non-indexed columns unless the caller opts in.
 _NON_INDEXED_PREFER = "HonorNonIndexedQueriesWarningMayFailRandomly"
 
@@ -132,12 +129,8 @@ class GraphSharePointService:
     ) -> ItemsPage:
         site_id = await self._site_id(site)
         list_seg = list_segment(list_ref)
-        expand = "fields"
-        if fields:
-            bad = [f for f in fields if not _FIELD_NAME.match(f)]
-            if bad:
-                raise InvalidInputError(f"Invalid field name(s): {', '.join(bad)}")
-            expand = f"fields($select={','.join(fields)})"
+        fields = field_names(fields)
+        expand = f"fields($select={','.join(fields)})" if fields else "fields"
         params: dict[str, Any] = {"$top": top, "$expand": expand}
         headers: dict[str, str] = {}
         if filter:

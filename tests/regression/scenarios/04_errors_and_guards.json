@@ -1,0 +1,50 @@
+[
+  {
+    "name": "unknown site is itemNotFound",
+    "tool": "sharepoint_get_site",
+    "args": {"site": "https://contoso.sharepoint.com/sites/does-not-exist"},
+    "expect": {"is_error": true, "error_code": "itemNotFound"}
+  },
+  {
+    "name": "non-SharePoint host is refused",
+    "tool": "sharepoint_get_site",
+    "args": {"site": "https://evil.example.com/sites/hr"},
+    "expect": {"is_error": true, "error_code": "invalidInput"}
+  },
+  {
+    "name": "path traversal in site is refused",
+    "tool": "sharepoint_list_lists",
+    "args": {"site": "contoso.sharepoint.com/../../users"},
+    "expect": {"is_error": true, "error_code": "invalidInput"}
+  },
+  {
+    "name": "slash in list name is refused",
+    "tool": "sharepoint_list_items",
+    "args": {"site": "root", "list": "Announcements/../../x"},
+    "expect": {"is_error": true, "error_code": "invalidInput"}
+  },
+  {
+    "name": "unknown list is itemNotFound",
+    "tool": "sharepoint_list_items",
+    "args": {"site": "root", "list": "No Such List"},
+    "expect": {"is_error": true, "error_code": "itemNotFound"}
+  },
+  {
+    "name": "unknown item is itemNotFound",
+    "tool": "sharepoint_get_item",
+    "args": {"site": "https://contoso.sharepoint.com/sites/projects", "list": "Risks", "item_id": "404"},
+    "expect": {"is_error": true, "error_code": "itemNotFound"}
+  },
+  {
+    "name": "foreign pagination URL is refused (token-leak guard)",
+    "tool": "sharepoint_list_sites",
+    "args": {"page_token": "https://attacker.example/collect"},
+    "expect": {"is_error": true, "error_code": "invalidInput"}
+  },
+  {
+    "name": "injected field names are refused",
+    "tool": "sharepoint_list_items",
+    "args": {"site": "https://contoso.sharepoint.com/sites/hr", "list": "Policies", "fields": ["Title)&$expand=x"]},
+    "expect": {"is_error": true}
+  }
+]

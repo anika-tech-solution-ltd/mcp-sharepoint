@@ -15,6 +15,7 @@ _SITE_ID = re.compile(r"^[A-Za-z0-9.\-]+(,[0-9a-fA-F\-]{36}){0,2}$")
 _ITEM_ID = re.compile(r"^[0-9]{1,10}$")
 _HOSTNAME = re.compile(r"^[a-z0-9\-]+(\.[a-z0-9\-]+)*\.sharepoint\.(com|us|de|cn)$")
 _MANAGED_PATHS = {"sites", "teams", "personal"}
+_FIELD_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,254}$")
 
 
 def site_path(site: str) -> str:
@@ -69,3 +70,13 @@ def item_segment(item_id: str | int) -> str:
     if not _ITEM_ID.match(value):
         raise InvalidInputError("item_id must be the numeric SharePoint list item id")
     return value
+
+
+def field_names(fields: list[str] | None) -> list[str] | None:
+    """Column internal names for $select. Rejects anything that could alter the OData query."""
+    if not fields:
+        return None
+    bad = [f for f in fields if not _FIELD_NAME.match(f)]
+    if bad:
+        raise InvalidInputError(f"Invalid field name(s): {', '.join(bad)}")
+    return fields

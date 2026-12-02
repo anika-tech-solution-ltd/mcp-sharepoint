@@ -1,0 +1,61 @@
+[
+  {
+    "name": "search finds the HR site",
+    "tool": "sharepoint_list_sites",
+    "args": {"search": "human"},
+    "expect": {
+      "length": {"sites": 1},
+      "equals": {"sites.0.name": "hr", "sites.0.web_url": "https://contoso.sharepoint.com/sites/hr"},
+      "absent": ["next_page_token"]
+    },
+    "save": {"hr_site": "sites.0.id"}
+  },
+  {
+    "name": "get site by id returns detail",
+    "tool": "sharepoint_get_site",
+    "args": {"site": "{hr_site}"},
+    "expect": {"equals": {"display_name": "Human Resources", "hostname": "contoso.sharepoint.com", "is_root": false}}
+  },
+  {
+    "name": "get site by page URL resolves to same site",
+    "tool": "sharepoint_get_site",
+    "args": {"site": "https://contoso.sharepoint.com/sites/hr/SitePages/Home.aspx"},
+    "expect": {"equals": {"id": "{hr_site}"}}
+  },
+  {
+    "name": "root alias returns the intranet",
+    "tool": "sharepoint_get_site",
+    "args": {"site": "root"},
+    "expect": {"equals": {"display_name": "Contoso Intranet", "is_root": true}}
+  },
+  {
+    "name": "lists hide system lists by default",
+    "tool": "sharepoint_list_lists",
+    "args": {"site": "{hr_site}"},
+    "expect": {
+      "length": {"lists": 2},
+      "contains": {"lists.*.display_name": "Policies"},
+      "equals": {"lists.1.is_document_library": true}
+    },
+    "save": {"policies_list": "lists.0.id"}
+  },
+  {
+    "name": "include_hidden shows system lists",
+    "tool": "sharepoint_list_lists",
+    "args": {"site": "{hr_site}", "include_hidden": true},
+    "expect": {"length": {"lists": 3}, "contains": {"lists.*.display_name": "Workflow Tasks"}}
+  },
+  {
+    "name": "items readable by list id",
+    "tool": "sharepoint_list_items",
+    "args": {"site": "{hr_site}", "list": "{policies_list}"},
+    "expect": {"length": {"items": 5}, "equals": {"items.0.fields.Title": "Annual Leave Policy"}},
+    "save": {"first_item": "items.0.id"}
+  },
+  {
+    "name": "single item has all columns",
+    "tool": "sharepoint_get_item",
+    "args": {"site": "{hr_site}", "list": "Policies", "item_id": "{first_item}"},
+    "expect": {"equals": {"fields.Category": "Leave", "fields.Version": 3, "content_type": "Item"}}
+  }
+]

@@ -13,7 +13,7 @@ from typing import Any
 
 from ..graph.errors import InvalidInputError, NotFoundError
 from ..models import ItemsPage, ListItem, ListsPage, ListSummary, SiteDetail, SitesPage, SiteSummary
-from .identifiers import item_segment, list_segment, site_path
+from .identifiers import field_names, item_segment, list_segment, site_path
 
 HOST = "contoso.sharepoint.com"
 _TS = "2026-11-01T09:00:00Z"
@@ -245,6 +245,7 @@ class FakeSharePointService:
     ) -> ItemsPage:
         s = self._resolve_site(site)
         lst = self._resolve_list(s["id"], list_ref)
+        fields = field_names(fields)
         rows = copy.deepcopy(self._data["items"].get((s["id"], lst["id"]), []))
         if filter:
             m = _EQ_FILTER.match(filter)

@@ -1,0 +1,864 @@
+{
+  "server": {
+    "name": "mcp-sharepoint"
+  },
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Read a single SharePoint list item, with all its column values.",
+      "input_schema": {
+        "properties": {
+          "item_id": {
+            "description": "Numeric list item id, e.g. '42'.",
+            "pattern": "^\\d{1,10}$",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "list": {
+            "description": "The list or library: its id (GUID) or its title, e.g. 'Documents'.",
+            "minLength": 1,
+            "title": "List",
+            "type": "string"
+          },
+          "site": {
+            "description": "The site: 'root' for the tenant home site, a Graph site id ('contoso.sharepoint.com,<guid>,<guid>') or a SharePoint URL ('https://contoso.sharepoint.com/sites/hr').",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Site",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site",
+          "list",
+          "item_id"
+        ],
+        "title": "sharepoint_get_itemArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_get_item",
+      "output_schema": {
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content Type"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created By"
+          },
+          "fields": {
+            "additionalProperties": true,
+            "description": "Column internal name -> value",
+            "title": "Fields",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Modified"
+          },
+          "last_modified_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Modified By"
+          },
+          "web_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Web Url"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ListItem",
+        "type": "object"
+      },
+      "title": "Get list item"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Get metadata for one SharePoint site (title, URL, description, dates).",
+      "input_schema": {
+        "properties": {
+          "site": {
+            "description": "The site: 'root' for the tenant home site, a Graph site id ('contoso.sharepoint.com,<guid>,<guid>') or a SharePoint URL ('https://contoso.sharepoint.com/sites/hr').",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Site",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site"
+        ],
+        "title": "sharepoint_get_siteArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_get_site",
+      "output_schema": {
+        "properties": {
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Display Name"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Hostname"
+          },
+          "id": {
+            "description": "Graph site id: '{hostname},{site-collection-guid},{web-guid}'",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_personal_site": {
+            "default": false,
+            "title": "Is Personal Site",
+            "type": "boolean"
+          },
+          "is_root": {
+            "default": false,
+            "title": "Is Root",
+            "type": "boolean"
+          },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Modified"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "web_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Web Url"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "SiteDetail",
+        "type": "object"
+      },
+      "title": "Get SharePoint site"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Read items from a SharePoint list or library, with optional OData filter and ordering on columns, e.g. filter=\"fields/Status eq 'Published'\", order_by='fields/Modified desc'. Use 'fields' to return only specific columns (internal names).",
+      "input_schema": {
+        "properties": {
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Column internal names to return.",
+            "title": "Fields"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "OData $filter on fields/<Column>.",
+            "title": "Filter"
+          },
+          "list": {
+            "description": "The list or library: its id (GUID) or its title, e.g. 'Documents'.",
+            "minLength": 1,
+            "title": "List",
+            "type": "string"
+          },
+          "order_by": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "OData $orderby, e.g. 'fields/Title asc'.",
+            "title": "Order By"
+          },
+          "page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Opaque token from a previous call's next_page_token. Omit for the first page.",
+            "title": "Page Token"
+          },
+          "site": {
+            "description": "The site: 'root' for the tenant home site, a Graph site id ('contoso.sharepoint.com,<guid>,<guid>') or a SharePoint URL ('https://contoso.sharepoint.com/sites/hr').",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Site",
+            "type": "string"
+          },
+          "top": {
+            "default": 25,
+            "description": "Page size (1-200).",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Top",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "site",
+          "list"
+        ],
+        "title": "sharepoint_list_itemsArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_list_items",
+      "output_schema": {
+        "$defs": {
+          "ListItem": {
+            "properties": {
+              "content_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Content Type"
+              },
+              "created": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created"
+              },
+              "created_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created By"
+              },
+              "fields": {
+                "additionalProperties": true,
+                "description": "Column internal name -> value",
+                "title": "Fields",
+                "type": "object"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "last_modified": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Modified"
+              },
+              "last_modified_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Modified By"
+              },
+              "web_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Web Url"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "title": "ListItem",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "list_id": {
+            "title": "List Id",
+            "type": "string"
+          },
+          "next_page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Page Token"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_id",
+          "list_id",
+          "items"
+        ],
+        "title": "ItemsPage",
+        "type": "object"
+      },
+      "title": "Query list items"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "List the lists and document libraries in a SharePoint site.",
+      "input_schema": {
+        "properties": {
+          "include_hidden": {
+            "default": false,
+            "description": "Include hidden/system lists.",
+            "title": "Include Hidden",
+            "type": "boolean"
+          },
+          "page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Opaque token from a previous call's next_page_token. Omit for the first page.",
+            "title": "Page Token"
+          },
+          "site": {
+            "description": "The site: 'root' for the tenant home site, a Graph site id ('contoso.sharepoint.com,<guid>,<guid>') or a SharePoint URL ('https://contoso.sharepoint.com/sites/hr').",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Site",
+            "type": "string"
+          },
+          "top": {
+            "default": 100,
+            "description": "Page size (1-200).",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Top",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "site"
+        ],
+        "title": "sharepoint_list_listsArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_list_lists",
+      "output_schema": {
+        "$defs": {
+          "ListSummary": {
+            "properties": {
+              "created": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Description"
+              },
+              "display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Display Name"
+              },
+              "hidden": {
+                "default": false,
+                "title": "Hidden",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "is_document_library": {
+                "default": false,
+                "title": "Is Document Library",
+                "type": "boolean"
+              },
+              "last_modified": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Modified"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name"
+              },
+              "template": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "e.g. genericList, documentLibrary, events",
+                "title": "Template"
+              },
+              "web_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Web Url"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "title": "ListSummary",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "lists": {
+            "items": {
+              "$ref": "#/$defs/ListSummary"
+            },
+            "title": "Lists",
+            "type": "array"
+          },
+          "next_page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Page Token"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_id",
+          "lists"
+        ],
+        "title": "ListsPage",
+        "type": "object"
+      },
+      "title": "List lists and libraries"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Search the SharePoint sites the server can access. Use search='*' to list all. Returns site ids to pass to the other sharepoint_* tools.",
+      "input_schema": {
+        "properties": {
+          "page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Opaque token from a previous call's next_page_token. Omit for the first page.",
+            "title": "Page Token"
+          },
+          "search": {
+            "default": "*",
+            "description": "Keyword to match site names; '*' for all.",
+            "maxLength": 255,
+            "title": "Search",
+            "type": "string"
+          },
+          "top": {
+            "default": 25,
+            "description": "Page size (1-200).",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Top",
+            "type": "integer"
+          }
+        },
+        "title": "sharepoint_list_sitesArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_list_sites",
+      "output_schema": {
+        "$defs": {
+          "SiteSummary": {
+            "properties": {
+              "created": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Description"
+              },
+              "display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Display Name"
+              },
+              "id": {
+                "description": "Graph site id: '{hostname},{site-collection-guid},{web-guid}'",
+                "title": "Id",
+                "type": "string"
+              },
+              "last_modified": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Modified"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name"
+              },
+              "web_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Web Url"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "title": "SiteSummary",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "next_page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Pass back as page_token to fetch the next page. Absent on the last page.",
+            "title": "Next Page Token"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/$defs/SiteSummary"
+            },
+            "title": "Sites",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sites"
+        ],
+        "title": "SitesPage",
+        "type": "object"
+      },
+      "title": "List SharePoint sites"
+    }
+  ]
+}
