@@ -22,6 +22,13 @@
       5. Optional: restrict sign-in to one Entra group (assignment required)
       6. Optional: Sites.Selected read grants on specific sites
       7. Optional: client secret - copied to the clipboard, never printed or saved
+      8. App role Registration.Manage (users and apps) for the write tools, optionally assigned
+         to named staff users (-RegistrationUsers)
+      9. Removes Graph APPLICATION permissions other than -GraphPermission (e.g. a leftover
+         Sites.FullControl.All); writes use the separate registration app (register-write-app.ps1)
+
+    An app created in the portal has no tag: pass -AppId once and the script adopts it (adds the
+    tag and whatever is missing) instead of creating a second app.
 
     Requires the Microsoft.Graph.Authentication module and a Global Administrator or Privileged
     Role Administrator (needed to consent to Graph application permissions).
@@ -38,6 +45,16 @@
 .PARAMETER AllowedGroupId
     Object id of the Entra group allowed to use the server. Enables "assignment required".
     Assigning groups needs Entra ID P1 or higher.
+
+.PARAMETER AppId
+    Client id of an existing app (e.g. created in the portal) to adopt and complete.
+
+.PARAMETER RegistrationUsers
+    Sign-in names of staff who may use the registration (write) tools; they get the
+    Registration.Manage app role. Assigning roles to individual users works on Entra ID Free.
+
+.PARAMETER KeepExtraPermissions
+    Do not remove Graph application permissions other than -GraphPermission.
 
 .PARAMETER NewSecret
     Create a client secret. Always done when the app is first created.
@@ -57,6 +74,9 @@ param(
     [ValidateSet("Sites.Selected", "Sites.Read.All")][string]$GraphPermission = "Sites.Selected",
     [string[]]$Sites = @(),
     [string]$AllowedGroupId = "",
+    [string]$AppId = "",
+    [string[]]$RegistrationUsers = @(),
+    [switch]$KeepExtraPermissions,
     [switch]$NewSecret,
     [ValidateRange(1, 24)][int]$SecretLifetimeMonths = 6,
     [switch]$Force
@@ -67,6 +87,7 @@ $ErrorActionPreference = "Stop"
 $AppTag = "anikatech-mcp-sharepoint-server"   # unique marker used to find this app on re-runs
 $ScopeValue = "access_as_user"
 $AppRoleValue = "MCP.Access"
+$RegistrationRoleValue = "Registration.Manage"
 $GraphAppId = "00000003-0000-0000-c000-000000000000"
 $DefaultAccessRoleId = "00000000-0000-0000-0000-000000000000"
 $OutFile = Join-Path $PSScriptRoot "registration.json"
@@ -100,6 +121,7 @@ Write-Step "Connecting to Microsoft Graph (tenant $TenantId)"
 Import-Module Microsoft.Graph.Authentication -MinimumVersion 2.0.0
 $scopes = @("Application.ReadWrite.All", "AppRoleAssignment.ReadWrite.All", "DelegatedPermissionGrant.ReadWrite.All")
 if ($Sites.Count -gt 0) { $scopes += "Sites.FullControl.All" }
+if ($RegistrationUsers.Count -gt 0) { $scopes += "User.Read.All" }
 Connect-MgGraph -TenantId $TenantId -Scopes $scopes -NoWelcome
 $ctx = Get-MgContext
 $tenantGuid = $ctx.TenantId
@@ -109,14 +131,31 @@ if ($Sites.Count -gt 0 -and $GraphPermission -ne "Sites.Selected") {
     throw "-Sites is only meaningful with -GraphPermission Sites.Selected"
 }
 
-$existing = (Invoke-Graph -Uri "applications?`$filter=tags/any(t:t eq '$AppTag')").value
+$existing = @((Invoke-Graph -Uri "applications?`$filter=tags/any(t:t eq '$AppTag')").value)
+$adopt = $false
+if ($AppId -and -not ($existing | Where-Object { $_.appId -eq $AppId })) {
+    if ($existing) { throw "Another app already carries the tag $AppTag ($($existing[0].appId)); not adopting $AppId" }
+    $existing = @(Invoke-Graph -Uri "applications(appId='$AppId')")
+    $adopt = $true
+}
 $isNew = -not $existing
+
+# Graph application permissions that would be removed (anything but -GraphPermission)
+$graphSpEarly = Invoke-Graph -Uri "servicePrincipals(appId='$GraphAppId')"
+$extraGraphRoles = @()
+if (-not $isNew -and -not $KeepExtraPermissions) {
+    $declaredIds = @($existing[0].requiredResourceAccess | Where-Object { $_.resourceAppId -eq $GraphAppId } |
+        ForEach-Object { $_.resourceAccess } | Where-Object { $_.type -eq "Role" } | ForEach-Object { $_.id })
+    $extraGraphRoles = @($graphSpEarly.appRoles | Where-Object { $_.id -in $declaredIds -and $_.value -ne $GraphPermission })
+}
 
 Write-Host ""
 Write-Host "Plan:" -ForegroundColor Yellow
-Write-Host "  App            : $DisplayName  ($(if ($isNew) { 'CREATE' } else { "UPDATE existing $($existing[0].appId)" }))"
+Write-Host "  App            : $(if ($isNew) { "$DisplayName  (CREATE)" } elseif ($adopt) { "$($existing[0].displayName)  (ADOPT ${AppId}: add tag + missing settings)" } else { "$($existing[0].displayName)  (UPDATE existing $($existing[0].appId))" })"
 Write-Host "  Graph access   : $GraphPermission (application permission, admin consent)"
-Write-Host "  Exposed API    : api://<client-id>/$ScopeValue  + app role $AppRoleValue"
+Write-Host "  Exposed API    : api://<client-id>/$ScopeValue  + app roles $AppRoleValue, $RegistrationRoleValue"
+Write-Host "  Remove perms   : $(if ($extraGraphRoles) { ($extraGraphRoles.value -join ', ') + ' (application, incl. admin consent)' } else { 'none' })"
+Write-Host "  Write-tool users: $(if ($RegistrationUsers) { $RegistrationUsers -join ', ' } else { 'none assigned now' })"
 Write-Host "  Restrict users : $(if ($AllowedGroupId) { "group $AllowedGroupId (assignment required)" } else { 'no (email-domain allowlist in the server still applies)' })"
 Write-Host "  Site grants    : $(if ($Sites.Count) { $Sites -join ', ' } else { 'none' })"
 Write-Host "  Client secret  : $(if ($isNew -or $NewSecret) { "new, valid $SecretLifetimeMonths months (copied to clipboard)" } else { 'unchanged' })"
@@ -132,6 +171,33 @@ $graphRole = $graphSp.appRoles | Where-Object { $_.value -eq $GraphPermission -a
 if (-not $graphRole) { throw "Graph app role $GraphPermission not found" }
 Write-Done "role id $($graphRole.id)"
 
+$McpAccessRole = @{
+    id                 = [guid]::NewGuid().ToString()
+    value              = $AppRoleValue
+    displayName        = "MCP Access"
+    description        = "Allows an automation app to call the SharePoint MCP server with app-only tokens."
+    allowedMemberTypes = @("Application")
+    isEnabled          = $true
+}
+$RegistrationRole = @{
+    id                 = [guid]::NewGuid().ToString()
+    value              = $RegistrationRoleValue
+    displayName        = "Registration Manager"
+    description        = "Allows use of the MCP server's registration tools: invite guests and manage their site access."
+    allowedMemberTypes = @("User", "Application")
+    isEnabled          = $true
+}
+$AccessScope = @{
+    id                      = [guid]::NewGuid().ToString()
+    value                   = $ScopeValue
+    type                    = "User"
+    isEnabled               = $true
+    adminConsentDisplayName = "Access the SharePoint MCP server"
+    adminConsentDescription = "Allows the app to call the SharePoint MCP server on behalf of the signed-in user."
+    userConsentDisplayName  = "Access the SharePoint MCP server"
+    userConsentDescription  = "Allows the app to call the SharePoint MCP server on your behalf."
+}
+
 # ---------------------------------------------------------------------------------------------
 Write-Step "App registration"
 if ($isNew) {
@@ -143,25 +209,9 @@ if ($isNew) {
         isFallbackPublicClient = $true   # device-code sign-in for scripts/get_token.py
         api                    = @{
             requestedAccessTokenVersion = 2
-            oauth2PermissionScopes      = @(@{
-                    id                      = [guid]::NewGuid().ToString()
-                    value                   = $ScopeValue
-                    type                    = "User"
-                    isEnabled               = $true
-                    adminConsentDisplayName = "Access the SharePoint MCP server"
-                    adminConsentDescription = "Allows the app to call the SharePoint MCP server on behalf of the signed-in user."
-                    userConsentDisplayName  = "Access the SharePoint MCP server"
-                    userConsentDescription  = "Allows the app to call the SharePoint MCP server on your behalf."
-                })
+            oauth2PermissionScopes      = @($AccessScope)
         }
-        appRoles               = @(@{
-                id                 = [guid]::NewGuid().ToString()
-                value              = $AppRoleValue
-                displayName        = "MCP Access"
-                description        = "Allows an automation app to call the SharePoint MCP server with app-only tokens."
-                allowedMemberTypes = @("Application")
-                isEnabled          = $true
-            })
+        appRoles               = @($McpAccessRole, $RegistrationRole)
         requiredResourceAccess = @(@{
                 resourceAppId  = $GraphAppId
                 resourceAccess = @(@{ id = $graphRole.id; type = "Role" })
@@ -172,6 +222,23 @@ if ($isNew) {
 } else {
     $app = $existing[0]
     Write-Skip "exists: client id $($app.appId)"
+    $patch = @{}
+    if ($adopt) { $patch.tags = @(@($app.tags) + $AppTag | Where-Object { $_ } | Select-Object -Unique) }
+    $scopesNow = @($app.api.oauth2PermissionScopes)
+    $tokenVersion = $app.api.requestedAccessTokenVersion
+    if (-not ($scopesNow | Where-Object { $_.value -eq $ScopeValue }) -or $tokenVersion -ne 2) {
+        $newScopes = @($scopesNow | Where-Object { $_ }) + @(if (-not ($scopesNow | Where-Object { $_.value -eq $ScopeValue })) { $AccessScope })
+        $patch.api = @{ requestedAccessTokenVersion = 2; oauth2PermissionScopes = $newScopes }
+    }
+    $rolesNow = @($app.appRoles | Where-Object { $_ })
+    $missingRoles = @(@($McpAccessRole, $RegistrationRole) | Where-Object { $r = $_; -not ($rolesNow | Where-Object { $_.value -eq $r.value }) })
+    if ($missingRoles) { $patch.appRoles = $rolesNow + $missingRoles }
+    if (-not $app.isFallbackPublicClient) { $patch.isFallbackPublicClient = $true }
+    if ($patch.Count) {
+        Invoke-Graph -Method PATCH -Uri "applications/$($app.id)" -Body $patch | Out-Null
+        Write-Done "updated: $($patch.Keys -join ', ')$(if ($missingRoles) { " (added roles: $($missingRoles.value -join ', '))" })"
+        $app = Invoke-Graph -Uri "applications/$($app.id)"
+    }
     # Make sure the Graph permission is declared (e.g. switching Sites.Selected -> Sites.Read.All)
     $declared = @($app.requiredResourceAccess | Where-Object { $_.resourceAppId -eq $GraphAppId } |
         ForEach-Object { $_.resourceAccess } | Where-Object { $_.id -eq $graphRole.id })
@@ -233,6 +300,47 @@ if ($grant -and ($grant.scope -split " ") -contains $ScopeValue) {
         clientId = $sp.id; consentType = "AllPrincipals"; resourceId = $sp.id; scope = $ScopeValue
     } | Out-Null
     Write-Done "granted"
+}
+
+# ---------------------------------------------------------------------------------------------
+# Consented-but-undeclared Graph application permissions count as extra too.
+$extraGrants = @(if (-not $KeepExtraPermissions) {
+        $assignments | Where-Object { $_.resourceId -eq $graphSp.id -and $_.appRoleId -ne $graphRole.id }
+    })
+if ($extraGraphRoles -or $extraGrants) {
+    Write-Step "Removing Graph application permissions the read app must not have"
+    foreach ($g in $extraGrants) {
+        $name = ($graphSp.appRoles | Where-Object { $_.id -eq $g.appRoleId }).value
+        Invoke-Graph -Method DELETE -Uri "servicePrincipals/$($sp.id)/appRoleAssignments/$($g.id)" | Out-Null
+        Write-Done "revoked admin consent: $name"
+    }
+    $app = Invoke-Graph -Uri "applications/$($app.id)"
+    $rra = @($app.requiredResourceAccess | ForEach-Object {
+            if ($_.resourceAppId -ne $GraphAppId) { $_ } else {
+                @{ resourceAppId = $GraphAppId; resourceAccess = @($_.resourceAccess | Where-Object { $_.id -notin $extraGraphRoles.id }) }
+            }
+        })
+    Invoke-Graph -Method PATCH -Uri "applications/$($app.id)" -Body @{ requiredResourceAccess = $rra } | Out-Null
+    Write-Done "removed from declared permissions: $($extraGraphRoles.value -join ', ')"
+}
+
+# ---------------------------------------------------------------------------------------------
+if ($RegistrationUsers.Count -gt 0) {
+    Write-Step "Assigning $RegistrationRoleValue to staff users"
+    $app = Invoke-Graph -Uri "applications/$($app.id)"
+    $regRoleId = ($app.appRoles | Where-Object { $_.value -eq $RegistrationRoleValue }).id
+    $assignedTo = @((Invoke-Graph -Uri "servicePrincipals/$($sp.id)/appRoleAssignedTo").value)
+    foreach ($upn in $RegistrationUsers) {
+        $user = Invoke-Graph -Uri "users/$([Uri]::EscapeDataString($upn))?`$select=id,userType"
+        if ($user.userType -ne "Member") { Write-Host "    skipped $upn (not a member account)" -ForegroundColor Yellow; continue }
+        if ($assignedTo | Where-Object { $_.principalId -eq $user.id -and $_.appRoleId -eq $regRoleId }) {
+            Write-Skip "$upn already assigned"; continue
+        }
+        Invoke-Graph -Method POST -Uri "users/$($user.id)/appRoleAssignments" -Body @{
+            principalId = $user.id; resourceId = $sp.id; appRoleId = $regRoleId
+        } | Out-Null
+        Write-Done "$upn assigned"
+    }
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -302,6 +410,7 @@ $summary = [ordered]@{
     applicationIdUri   = $appIdUri
     scope              = "$appIdUri/$ScopeValue"
     appRole            = $AppRoleValue
+    registrationRole   = $RegistrationRoleValue
     graphPermission    = $GraphPermission
     secret             = $secretInfo
     updated            = (Get-Date).ToString("o")

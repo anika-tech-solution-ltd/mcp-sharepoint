@@ -1,38 +1,45 @@
 <#
 .SYNOPSIS
-    Registers the Entra app used by the guest onboarding worker (separate from the MCP server app).
+    Registers the WRITE app for guest registration, used by the MCP server's registration_* tools and
+    by the onboarding worker. Separate from the MCP server's read app.
 
 .DESCRIPTION
-    Creates or updates the app "AnikaTech Guest Onboarding" (found again by its tag, so re-running is safe):
+    Creates or updates the app "AnikaTech MCP Registration" (found again by its tag, so re-running is safe):
 
       Microsoft Graph (application) : User.Invite.All  - invite guests
                                       User.Read.All    - find an existing guest by email
-      SharePoint (application)      : Sites.Selected   - plus a fullcontrol grant on the catalog site ONLY,
-                                                          needed to add people to its Visitors group
+      SharePoint (application)      : Sites.Selected   - plus fullcontrol on the listed sites ONLY,
+                                                          needed to change their Visitors group
+      Directory role                : Guest Inviter    - invitations keep working when tenant settings
+                                                          limit invitations to admins and guest inviters
       Credential                    : a certificate (SharePoint REST app-only does not accept secrets)
 
+    Re-run with more -SiteUrls when a new course site is created; existing grants are kept.
+
     The certificate's private key is generated locally and written ONCE to -PemOut (key + certificate, PEM).
-    Upload it with scripts/gcp/onboarding-setup.sh, then delete the file. Only the public certificate is
+    Upload it with scripts/gcp/setup.sh, then delete the file. Only the public certificate is
     sent to Entra. A new certificate REPLACES the app's existing ones, so redeploy straight after -NewCertificate.
 
     Run as a Global Administrator (or Privileged Role Administrator + SharePoint Administrator).
 
 .EXAMPLE
-    .\scripts\entra\register-onboarding-app.ps1 -TenantId anikatech.onmicrosoft.com `
-        -CatalogSiteUrl https://anikatech.sharepoint.com/sites/CourseCatalog
+    .\scripts\entra\register-write-app.ps1 -TenantId anikatech.onmicrosoft.com `
+        -SiteUrls https://anikatech.sharepoint.com/sites/CourseCatalog
 #>
 param(
     [Parameter(Mandatory = $true)][string]$TenantId,
-    [Parameter(Mandatory = $true)][string]$CatalogSiteUrl,
-    [string]$DisplayName = "AnikaTech Guest Onboarding",
-    [string]$PemOut = (Join-Path $PSScriptRoot "onboarding-cert.pem"),
+    # First = the catalog site every learner gets; then course sites.
+    [Parameter(Mandatory = $true)][string[]]$SiteUrls,
+    [string]$DisplayName = "AnikaTech MCP Registration",
+    [string]$PemOut = (Join-Path $PSScriptRoot "registration-cert.pem"),
     [switch]$NewCertificate,
     [ValidateRange(1, 24)][int]$CertificateLifetimeMonths = 12,
     [switch]$Force
 )
 $ErrorActionPreference = "Stop"
 
-$AppTag = "anikatech-guest-onboarding"
+$AppTag = "anikatech-mcp-registration"
+$GuestInviterRoleTemplateId = "95e79109-95c0-4d8e-aee3-d01accf2d47b"
 $GraphAppId = "00000003-0000-0000-c000-000000000000"
 $SharePointAppId = "00000003-0000-0ff1-ce00-000000000000"
 $Wanted = @(
@@ -62,16 +69,20 @@ function Invoke-Graph {
     }
 }
 
-$site = [Uri]$CatalogSiteUrl
-if ($site.Scheme -ne "https" -or $site.Host -notlike "*.sharepoint.com" -or $site.AbsolutePath.TrimEnd("/") -eq "") {
-    throw "-CatalogSiteUrl must be https://<tenant>.sharepoint.com/sites/<name>"
+$SiteUrls = @($SiteUrls | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim().TrimEnd("/") } | Where-Object { $_ } | Select-Object -Unique)
+foreach ($u in $SiteUrls) {
+    $site = [Uri]$u
+    if ($site.Scheme -ne "https" -or $site.Host -notlike "*.sharepoint.com" -or $site.AbsolutePath.TrimEnd("/") -eq "") {
+        throw "Site URLs must be https://<tenant>.sharepoint.com/sites/<name>: $u"
+    }
 }
 
 # ---------------------------------------------------------------------------------------------
 Write-Step "Connecting to Microsoft Graph (tenant $TenantId)"
 Import-Module Microsoft.Graph.Authentication -MinimumVersion 2.0.0
 Connect-MgGraph -TenantId $TenantId -NoWelcome -Scopes @(
-    "Application.ReadWrite.All", "AppRoleAssignment.ReadWrite.All", "Sites.FullControl.All")
+    "Application.ReadWrite.All", "AppRoleAssignment.ReadWrite.All", "Sites.FullControl.All",
+    "RoleManagement.ReadWrite.Directory")
 $ctx = Get-MgContext
 Write-Done "Signed in as $($ctx.Account) to tenant $($ctx.TenantId)"
 
@@ -83,7 +94,8 @@ Write-Host ""
 Write-Host "Plan:" -ForegroundColor Yellow
 Write-Host "  App          : $DisplayName ($(if ($isNew) { 'CREATE' } else { "UPDATE existing $($existing[0].appId)" }))"
 Write-Host "  Permissions  : $(($Wanted | ForEach-Object { "$($_.Name) $($_.Role)" }) -join ', ') (admin consent)"
-Write-Host "  Site access  : fullcontrol on $CatalogSiteUrl only"
+Write-Host "  Site access  : fullcontrol on $($SiteUrls -join ', ') only"
+Write-Host "  Directory    : Guest Inviter role"
 Write-Host "  Certificate  : $(if ($makeCert) { "NEW, valid $CertificateLifetimeMonths months -> $PemOut$(if (-not $isNew) { ' (replaces current)' })" } else { 'unchanged' })"
 if (-not $Force) {
     if ((Read-Host "`nProceed? (y/N)") -notmatch '^(y|yes)$') { Write-Host "Aborted."; return }
@@ -111,7 +123,7 @@ if ($isNew) {
         displayName            = $DisplayName
         signInAudience         = "AzureADMyOrg"
         tags                   = @($AppTag)
-        notes                  = "Guest onboarding worker (Shopify -> Entra guests -> CourseCatalog). Managed by scripts/entra/register-onboarding-app.ps1 in github.com/anika-tech-solution-ltd/mcp-sharepoint."
+        notes                  = "Write identity for guest registration (MCP server registration tools + onboarding worker). Managed by scripts/entra/register-write-app.ps1 in github.com/anika-tech-solution-ltd/mcp-sharepoint."
         requiredResourceAccess = $requiredResourceAccess
     }
     Write-Done "created: client id $($app.appId)"
@@ -146,22 +158,36 @@ $extra = $assigned | Where-Object { $a = $_; -not ($Wanted | Where-Object { $_.R
 foreach ($e in $extra) { Write-Host "    WARNING: extra permission consented ($($e.resourceDisplayName) $($e.appRoleId)) - remove it" -ForegroundColor Yellow }
 
 # ---------------------------------------------------------------------------------------------
-Write-Step "Site grant: fullcontrol on $CatalogSiteUrl"
-$siteObj = Invoke-Graph -Uri "sites/$($site.Host):$($site.AbsolutePath.TrimEnd('/'))"
-$perms = @((Invoke-Graph -Uri "sites/$($siteObj.id)/permissions").value)
-$mine = $perms | Where-Object {
-    @($_.grantedToIdentitiesV2 + $_.grantedToIdentities | Where-Object { $_ } | ForEach-Object { $_.application.id }) -contains $appId
-} | Select-Object -First 1
-if ($mine -and ($mine.roles -contains "fullcontrol")) {
-    Write-Skip "already granted"
-} elseif ($mine) {
-    Invoke-Graph -Method PATCH -Uri "sites/$($siteObj.id)/permissions/$($mine.id)" -Body @{ roles = @("fullcontrol") } | Out-Null
-    Write-Done "upgraded $($mine.roles -join ',') -> fullcontrol"
+Write-Step "Directory role: Guest Inviter"
+$roleAssignments = @((Invoke-Graph -Uri "roleManagement/directory/roleAssignments?`$filter=principalId eq '$($sp.id)'").value)
+if ($roleAssignments | Where-Object { $_.roleDefinitionId -eq $GuestInviterRoleTemplateId }) {
+    Write-Skip "already assigned"
 } else {
-    Invoke-Graph -Method POST -Uri "sites/$($siteObj.id)/permissions" -Body @{
-        roles = @("fullcontrol"); grantedToIdentities = @(@{ application = @{ id = $appId; displayName = $DisplayName } })
+    Invoke-Graph -Method POST -Uri "roleManagement/directory/roleAssignments" -Body @{
+        principalId = $sp.id; roleDefinitionId = $GuestInviterRoleTemplateId; directoryScopeId = "/"
     } | Out-Null
-    Write-Done "granted on $($siteObj.webUrl)"
+    Write-Done "assigned"
+}
+
+foreach ($siteUrl in $SiteUrls) {
+    Write-Step "Site grant: fullcontrol on $siteUrl"
+    $site = [Uri]$siteUrl
+    $siteObj = Invoke-Graph -Uri "sites/$($site.Host):$($site.AbsolutePath.TrimEnd('/'))"
+    $perms = @((Invoke-Graph -Uri "sites/$($siteObj.id)/permissions").value)
+    $mine = $perms | Where-Object {
+        @($_.grantedToIdentitiesV2 + $_.grantedToIdentities | Where-Object { $_ } | ForEach-Object { $_.application.id }) -contains $appId
+    } | Select-Object -First 1
+    if ($mine -and ($mine.roles -contains "fullcontrol")) {
+        Write-Skip "already granted"
+    } elseif ($mine) {
+        Invoke-Graph -Method PATCH -Uri "sites/$($siteObj.id)/permissions/$($mine.id)" -Body @{ roles = @("fullcontrol") } | Out-Null
+        Write-Done "upgraded $($mine.roles -join ',') -> fullcontrol"
+    } else {
+        Invoke-Graph -Method POST -Uri "sites/$($siteObj.id)/permissions" -Body @{
+            roles = @("fullcontrol"); grantedToIdentities = @(@{ application = @{ id = $appId; displayName = $DisplayName } })
+        } | Out-Null
+        Write-Done "granted on $($siteObj.webUrl)"
+    }
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -193,21 +219,29 @@ if ($makeCert) {
 # ---------------------------------------------------------------------------------------------
 Write-Host ""
 Write-Host "Done." -ForegroundColor Green
+$catalog = $SiteUrls[0]
+$others = ($SiteUrls | Select-Object -Skip 1) -join ","
 Write-Host @"
 
-Onboarding app
+Registration (write) app
   Tenant id  : $($ctx.TenantId)
   Client id  : $appId
-  Site grant : fullcontrol on $CatalogSiteUrl
+  Sites      : $($SiteUrls -join ', ') (fullcontrol, to manage Visitors)
 
 Add to scripts/gcp/config.env:
-  ONBOARD_TENANT_ID=$($ctx.TenantId)
-  ONBOARD_CLIENT_ID=$appId
-  ONBOARD_CATALOG_SITE_URL=$CatalogSiteUrl
+  REGISTRATION_CLIENT_ID=$appId
+  REGISTRATION_CATALOG_SITE_URL=$catalog
+  REGISTRATION_SITES=$others
+
+Local run (.env), MCP server with registration tools:
+  MCPSP_REGISTRATION_ENABLED=true
+  MCPSP_REGISTRATION_CLIENT_ID=$appId
+  MCPSP_REGISTRATION_CATALOG_SITE_URL=$catalog
+  MCPSP_REGISTRATION_CLIENT_CERTIFICATE_PEM  <- contents of $PemOut (see docs/REGISTRATION.md)
 
 Next:
-  1. scripts/gcp/onboarding-setup.sh   (uploads $PemOut and the Shopify secret to Secret Manager)
+  1. scripts/gcp/setup.sh   (stores $PemOut in Secret Manager)
   2. Delete $PemOut
-  3. scripts/gcp/onboarding-deploy.sh
+  3. scripts/gcp/deploy.sh
 "@
 if ($certInfo) { Write-Host "Put a reminder in the calendar to renew the certificate before $($certInfo.expires) (-NewCertificate)." -ForegroundColor Yellow }
