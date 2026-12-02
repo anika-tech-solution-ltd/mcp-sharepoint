@@ -36,6 +36,7 @@ def fake_settings() -> Settings:
         allowed_email_domains=["contoso.com"],
         list_write_enabled=True,
         list_write_sites=[DATA_SITE],
+        list_write_deletable_lists=["Registrations"],
     )
 
 

@@ -6,6 +6,20 @@ All notable changes to this project are documented here. Format follows
 ## [Unreleased] — 0.1.0 MVP
 
 ### Added
+- List writes for the conversion funnel's records:
+  - `ListItem.etag` on every read and write result. `sharepoint_update_item` requires `etag`
+    (sent as `If-Match`); `sharepoint_delete_item` takes an optional one. A stale etag is
+    `preconditionFailed` (412).
+  - A duplicate in a unique column is `conflict` (409; SharePoint answers 400, verified live) and is
+    never retried. Persistent throttling is `throttled` (429).
+  - Records schema: `MCPSP_LIST_WRITE_SCHEMA_PATH` (the funnel's `lists.json`, bundled as
+    `academy-records-schema.json`) limits writes to its lists, columns and value types, before any
+    Graph call. SharePoint's own 400s on writes no longer echo values.
+  - Deletes only in `MCPSP_LIST_WRITE_DELETABLE_LISTS` (default: none), else `forbidden`.
+  - Read tools: no "non-indexed queries" header on the list write sites, so a filter on a
+    non-indexed column fails there.
+  - Fake backend: writes are visible to the read tools; unique columns, etags, `and` filters.
+  - `check-list-write --list <title>` runs the full smoke test.
 - List write tools (off unless `MCPSP_LIST_WRITE_ENABLED=true`): `sharepoint_create_item`,
   `sharepoint_update_item`, `sharepoint_delete_item`, on the sites in `MCPSP_LIST_WRITE_SITES` only.
   Callers need the `Lists.Write` app role. Writes use the write app (Sites.Selected "write" grant via

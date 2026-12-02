@@ -61,6 +61,11 @@ class ListItem(BaseModel):
     created_by: str | None = None
     last_modified: str | None = None
     last_modified_by: str | None = None
+    etag: str | None = Field(
+        default=None,
+        description="Version tag of the item. Pass it to sharepoint_update_item / sharepoint_delete_item "
+        "as etag; it changes on every update.",
+    )
     fields: dict[str, Any] = Field(default_factory=dict, description="Column internal name -> value")
 
 

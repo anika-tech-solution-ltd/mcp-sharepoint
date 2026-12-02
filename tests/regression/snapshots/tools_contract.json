@@ -654,12 +654,12 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Add a new item to a SharePoint list on a writable site (https://contoso.sharepoint.com/sites/Academy). Returns the new item with its id. Not idempotent: calling twice creates two items, so check with sharepoint_list_items first when a duplicate would matter.",
+      "description": "Add a new item to a SharePoint list on a writable site (https://contoso.sharepoint.com/sites/Academy). Returns the new item with its id and etag. Not idempotent: calling twice creates two items, unless a column is unique in the list: then the second call fails with error code conflict (never retried), which makes a unique column a safe first-writer-wins claim.",
       "input_schema": {
         "properties": {
           "fields": {
             "additionalProperties": true,
-            "description": "Column internal name -> value, e.g. {\"Title\": \"Asha Patel\", \"Email\": \"asha@example.com\", \"Status\": \"Registered\"}. Use sharepoint_list_items to see a list's internal names. Values: text, number, true/false, null, ISO dates as text ('2026-12-02T10:00:00Z'), or a list for multi-choice. Lookup/person columns: '<Column>LookupId': <id>. Multi-value columns also need '<Column>@odata.type': 'Collection(Edm.String)' (or Edm.Int32 for lookup ids).",
+            "description": "Column internal name -> value, e.g. {\"Title\": \"Asha Patel\", \"Email\": \"asha@example.com\", \"Status\": \"Registered\"}. Use sharepoint_list_items to see a list's internal names; on a site with a records schema only that schema's columns and value types are accepted. Values: text, number, true/false, null, ISO dates as text ('2026-12-02T10:00:00Z'), or a list for multi-choice. Lookup/person columns: '<Column>LookupId': <id>. Multi-value columns also need '<Column>@odata.type': 'Collection(Edm.String)' (or Edm.Int32 for lookup ids).",
             "title": "Fields",
             "type": "object"
           },
@@ -731,6 +731,19 @@
             "default": null,
             "title": "Created By"
           },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Version tag of the item. Pass it to sharepoint_update_item / sharepoint_delete_item as etag; it changes on every update.",
+            "title": "Etag"
+          },
           "fields": {
             "additionalProperties": true,
             "description": "Column internal name -> value",
@@ -793,9 +806,23 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Delete a list item on a writable site. Deleting an item that no longer exists returns deleted=false.",
+      "description": "Delete a list item on a writable site. Only in these lists: Registrations; any other list fails with error code forbidden. Deleting an item that no longer exists returns deleted=false. Treat deletes as permanent.",
       "input_schema": {
         "properties": {
+          "etag": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional: the item's etag. When given, the delete fails with preconditionFailed if the item changed since that read.",
+            "title": "Etag"
+          },
           "item_id": {
             "description": "Numeric list item id, e.g. '42'.",
             "pattern": "^\\d{1,10}$",
@@ -938,6 +965,19 @@
             ],
             "default": null,
             "title": "Created By"
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Version tag of the item. Pass it to sharepoint_update_item / sharepoint_delete_item as etag; it changes on every update.",
+            "title": "Etag"
           },
           "fields": {
             "additionalProperties": true,
@@ -1266,6 +1306,19 @@
                 ],
                 "default": null,
                 "title": "Created By"
+              },
+              "etag": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Version tag of the item. Pass it to sharepoint_update_item / sharepoint_delete_item as etag; it changes on every update.",
+                "title": "Etag"
               },
               "fields": {
                 "additionalProperties": true,
@@ -1722,16 +1775,23 @@
     {
       "annotations": {
         "destructiveHint": true,
-        "idempotentHint": true,
+        "idempotentHint": false,
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Change column values of an existing list item on a writable site. Only the columns given are changed; others keep their values. Returns the updated item.",
+      "description": "Change column values of an existing list item on a writable site, if it is unchanged since you read it (etag, sent as If-Match; otherwise error code preconditionFailed). Only the columns given change; null clears one. Returns the updated item with its new etag.",
       "input_schema": {
         "properties": {
+          "etag": {
+            "description": "The item's etag from your last read (sharepoint_get_item / _list_items) or write. Sent as If-Match: if the item changed since, the call fails with preconditionFailed; read it again and retry.",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Etag",
+            "type": "string"
+          },
           "fields": {
             "additionalProperties": true,
-            "description": "Column internal name -> value, e.g. {\"Title\": \"Asha Patel\", \"Email\": \"asha@example.com\", \"Status\": \"Registered\"}. Use sharepoint_list_items to see a list's internal names. Values: text, number, true/false, null, ISO dates as text ('2026-12-02T10:00:00Z'), or a list for multi-choice. Lookup/person columns: '<Column>LookupId': <id>. Multi-value columns also need '<Column>@odata.type': 'Collection(Edm.String)' (or Edm.Int32 for lookup ids).",
+            "description": "Column internal name -> value, e.g. {\"Title\": \"Asha Patel\", \"Email\": \"asha@example.com\", \"Status\": \"Registered\"}. Use sharepoint_list_items to see a list's internal names; on a site with a records schema only that schema's columns and value types are accepted. Values: text, number, true/false, null, ISO dates as text ('2026-12-02T10:00:00Z'), or a list for multi-choice. Lookup/person columns: '<Column>LookupId': <id>. Multi-value columns also need '<Column>@odata.type': 'Collection(Edm.String)' (or Edm.Int32 for lookup ids).",
             "title": "Fields",
             "type": "object"
           },
@@ -1766,6 +1826,7 @@
         "required": [
           "list",
           "item_id",
+          "etag",
           "fields"
         ],
         "title": "sharepoint_update_itemArguments",
@@ -1809,6 +1870,19 @@
             ],
             "default": null,
             "title": "Created By"
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Version tag of the item. Pass it to sharepoint_update_item / sharepoint_delete_item as etag; it changes on every update.",
+            "title": "Etag"
           },
           "fields": {
             "additionalProperties": true,

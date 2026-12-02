@@ -10,7 +10,13 @@ import anyio
 import httpx
 
 from .auth import TokenProvider
-from .errors import GraphError, InvalidInputError, NotFoundError
+from .errors import (
+    ConflictError,
+    GraphError,
+    InvalidInputError,
+    NotFoundError,
+    PreconditionFailedError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -94,9 +100,18 @@ class GraphClient:
         )
 
     async def patch(
-        self, path: str, *, json: dict[str, Any], headers: dict[str, str] | None = None
+        self,
+        path: str,
+        *,
+        json: dict[str, Any],
+        headers: dict[str, str] | None = None,
+        idempotent: bool = True,
     ) -> dict[str, Any]:
-        return await self._request("PATCH", self._write_url(path), params=None, headers=headers, json=json)
+        """``idempotent=False`` for a conditional (If-Match) update: after a lost response a retry
+        would fail with 412 although the first attempt succeeded."""
+        return await self._request(
+            "PATCH", self._write_url(path), params=None, headers=headers, json=json, idempotent=idempotent
+        )
 
     async def delete(self, path: str, *, headers: dict[str, str] | None = None) -> dict[str, Any]:
         return await self._request("DELETE", self._write_url(path), params=None, headers=headers)
@@ -183,6 +198,20 @@ class GraphClient:
             message = raw_message or message
         except ValueError:
             pass
-        if response.status_code == 404:
+        status = response.status_code
+        if status == 404:
             return NotFoundError(message, request_id=request_id)
+        if status == 412:
+            return PreconditionFailedError(request_id=request_id)
+        # SharePoint reports a duplicate in a unique column as HTTP 400 invalidRequest, "One or more
+        # fields with unique constraints already has the provided value." (verified 2026-12-02).
+        if status == 409 or (status == 400 and "unique constraint" in str(message).lower()):
+            return ConflictError(request_id=request_id)
+        if status == 429:
+            return GraphError(
+                "Microsoft Graph is throttling requests; retry later.",
+                status=429,
+                code="throttled",
+                request_id=request_id,
+            )
         return GraphError(message, status=response.status_code, code=code, request_id=request_id)

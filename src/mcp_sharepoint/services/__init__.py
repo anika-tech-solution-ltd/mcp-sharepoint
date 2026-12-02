@@ -22,7 +22,8 @@ def build_service(settings: Settings) -> SharePointService:
         timeout=settings.graph_timeout_seconds,
         max_retries=settings.graph_max_retries,
     )
-    return GraphSharePointService(graph)
+    strict = settings.list_write_site_urls if settings.list_write_enabled else []
+    return GraphSharePointService(graph, strict_filter_sites=strict)
 
 
 __all__ = ["FakeSharePointService", "GraphSharePointService", "SharePointService", "build_service"]

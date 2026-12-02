@@ -191,21 +191,96 @@ def check_registration(
 @app.command("check-list-write")
 def check_list_write(
     list_name: str = typer.Option(
-        "", "--list", help="Create and then delete a test item in this list (proves write access)."
+        None,
+        "--list",
+        help="Run the write test on this list: create, duplicate (if it has a unique column), update "
+        "with etag, stale etag, delete. The test item is removed. Without it: read-only.",
     ),
-    title: str = typer.Option("MCP write check", help="Title of the test item."),
 ) -> None:
-    """Check the write app on each list-write site: site reachable, lists visible, optional write test."""
-    from datetime import UTC, datetime
+    """Check the write app per list-write site: lists visible, schema lists present, write test."""
+    import uuid
 
     import anyio
 
+    from .graph.errors import ConflictError, GraphError, PreconditionFailedError
     from .services.list_write import build_list_write_service
 
     settings = _load()
     if not settings.list_write_enabled:
         typer.secho("Set MCPSP_LIST_WRITE_ENABLED=true and MCPSP_LIST_WRITE_SITES", fg="red", err=True)
         raise typer.Exit(code=2)
+    schema = settings.list_write_schema
+    if schema is not None:
+        typer.echo(f"Records schema {schema.version}: {len(schema.lists)} lists")
+
+    def _ok(site: str, text: str) -> None:
+        typer.secho(f"PASS  {site}: {text}", fg="green")
+
+    def _test_fields(title: str) -> tuple[dict, str | None, str]:
+        """Fields for the test item, the unique column (if any) and the column the update changes."""
+        mark = f"mcp-check-{uuid.uuid4()}"
+        if schema is None:
+            return {"Title": mark}, None, "Title"
+        spec = schema.list_spec(title)
+        text_cols = [f for f in spec.fields.values() if f.type in {"Text", "Note"}]
+        if not text_cols:
+            raise ValueError(f"'{title}' has no text column to test with")
+        fields: dict = {}
+        for col in spec.fields.values():
+            if col.required:
+                if col.type not in {"Text", "Note"}:
+                    raise ValueError(f"'{title}' needs {col.name} ({col.type}); test a list without it")
+                fields[col.name] = mark
+        unique = next((c.name for c in text_cols if c.unique), None)
+        if unique:
+            fields.setdefault(unique, mark)
+        change = next((c.name for c in text_cols if not c.unique), None) or text_cols[0].name
+        fields.setdefault(change, mark)
+        return fields, unique, change
+
+    async def _write_test(service, site: str) -> int:
+        failed = 0
+        try:
+            fields, unique, change = _test_fields(list_name)
+            item = await service.create_item(site, list_name, fields)
+            _ok(site, f"created item {item.id} in '{list_name}' (etag {item.etag})")
+        except (GraphError, ValueError) as exc:
+            typer.secho(f"FAIL  {site}: create in '{list_name}': {exc}", fg="red")
+            return 1
+        try:
+            if unique:
+                try:
+                    await service.create_item(site, list_name, fields)
+                    failed += 1
+                    typer.secho(f"FAIL  {site}: duplicate {unique} was accepted", fg="red")
+                except ConflictError:
+                    _ok(site, f"duplicate {unique} -> conflict")
+            new_value = f"mcp-check-{uuid.uuid4()}"
+            updated = await service.update_item(site, list_name, item.id, {change: new_value}, item.etag)
+            _ok(site, f"updated {change} with etag (new etag {updated.etag})")
+            try:
+                await service.update_item(site, list_name, item.id, {change: new_value}, item.etag)
+                failed += 1
+                typer.secho(f"FAIL  {site}: update with a stale etag was accepted", fg="red")
+            except PreconditionFailedError:
+                _ok(site, "stale etag -> preconditionFailed")
+        except GraphError as exc:
+            failed += 1
+            typer.secho(f"FAIL  {site}: {exc}", fg="red")
+        finally:
+            # Clean up through the store: the test list need not be in MCPSP_LIST_WRITE_DELETABLE_LISTS.
+            title = schema.list_spec(list_name).title if schema else list_name
+            from .services.identifiers import list_segment
+
+            try:
+                if await service.store.delete(site, list_segment(title), item.id):
+                    _ok(site, f"deleted test item {item.id}")
+                if not await service.store.delete(site, list_segment(title), item.id):
+                    _ok(site, "delete again -> deleted=false")
+            except GraphError as exc:
+                failed += 1
+                typer.secho(f"FAIL  {site}: delete item {item.id} (remove it by hand): {exc}", fg="red")
+        return failed
 
     async def _run() -> int:
         service = build_list_write_service(settings)
@@ -213,43 +288,31 @@ def check_list_write(
         try:
             for site in service.sites:
                 try:
-                    names = await service.store.list_names(site)  # type: ignore[attr-defined]
-                    if not names:
-                        # Graph answers an app without a site grant with an empty collection, not 403.
-                        failed += 1
-                        typer.secho(
-                            f"FAIL  {site}: no lists visible - the write app has no grant on this site yet "
-                            "(register-write-app.ps1 -ListSiteUrls), or the site has no lists",
-                            fg="red",
-                        )
-                        continue
-                    typer.secho(f"PASS  {site}: {len(names)} list(s): {', '.join(names)}", fg="green")
+                    names = await service.store.list_names(site, include_hidden=True)  # type: ignore[attr-defined]
                 except Exception as exc:
                     failed += 1
                     typer.secho(f"FAIL  {site}: {exc}", fg="red")
                     continue
-                if not list_name:
-                    continue
-                stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
-                try:
-                    item = await service.create_item(site, list_name, {"Title": f"{title} {stamp}"})
-                    typer.secho(f"PASS  {site}: created item {item.id} in '{list_name}'", fg="green")
-                except Exception as exc:
-                    failed += 1
-                    typer.secho(f"FAIL  {site}: create in '{list_name}': {exc}", fg="red")
-                    continue
-                try:
-                    gone = await service.delete_item(site, list_name, item.id)
-                    if gone.deleted:
-                        typer.secho(f"PASS  {site}: deleted test item {item.id}", fg="green")
-                    else:
-                        typer.secho(f"WARN  {site}: item {item.id} was already gone", fg="yellow")
-                except Exception as exc:
+                if not names:
+                    # Graph answers an app without a site grant with an empty collection, not 403.
                     failed += 1
                     typer.secho(
-                        f"FAIL  {site}: delete item {item.id} in '{list_name}' (remove it by hand): {exc}",
+                        f"FAIL  {site}: no lists visible - the write app has no grant on this site yet "
+                        "(register-write-app.ps1 -ListSiteUrls), or the site has no lists",
                         fg="red",
                     )
+                    continue
+                _ok(site, f"{len(names)} list(s): {', '.join(names)}")
+                if schema is not None:
+                    present = {n.lower() for n in names}
+                    missing = [s.title for s in schema.lists.values() if s.title.lower() not in present]
+                    if missing:
+                        failed += 1
+                        typer.secho(f"FAIL  {site}: schema lists missing: {', '.join(missing)}", fg="red")
+                    else:
+                        _ok(site, "every schema list exists")
+                if list_name:
+                    failed += await _write_test(service, site)
         finally:
             await service.aclose()
         return failed
@@ -257,7 +320,7 @@ def check_list_write(
     if anyio.run(_run):
         raise typer.Exit(code=1)
     typer.secho(
-        "List write app OK" + ("" if list_name else " (no write test: pass --list <title> to create+delete)"),
+        "List write app OK" + ("" if list_name else " (no write test: pass --list <title>)"),
         fg="green",
     )
 

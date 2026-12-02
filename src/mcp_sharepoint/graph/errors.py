@@ -55,3 +55,34 @@ class InvalidInputError(GraphError):
 
     def __init__(self, message: str) -> None:
         super().__init__(message, status=400, code="invalidInput")
+
+
+class ForbiddenError(GraphError):
+    """Refused by the server's own rules (missing app role, list not deletable, ...)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, status=403, code="forbidden")
+
+
+class ConflictError(GraphError):
+    """A value in a unique column already exists (SharePoint answers HTTP 400; we report 409)."""
+
+    def __init__(self, message: str = "", *, request_id: str | None = None) -> None:
+        super().__init__(
+            message or "A value in a unique column already exists in this list.",
+            status=409,
+            code="conflict",
+            request_id=request_id,
+        )
+
+
+class PreconditionFailedError(GraphError):
+    """The item changed since it was read: the etag sent as If-Match is stale."""
+
+    def __init__(self, message: str = "", *, request_id: str | None = None) -> None:
+        super().__init__(
+            message or "The item changed since it was read (stale etag). Read it again and retry.",
+            status=412,
+            code="preconditionFailed",
+            request_id=request_id,
+        )

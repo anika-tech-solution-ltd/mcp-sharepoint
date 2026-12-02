@@ -68,8 +68,9 @@ async def test_tool_contract_matches_snapshot(fake_mcp, update_snapshots):
 READ_ONLY_REGISTRATION_TOOLS = {"registration_find_guest"}
 LIST_WRITE_TOOLS = {"sharepoint_create_item", "sharepoint_update_item", "sharepoint_delete_item"}
 DESTRUCTIVE_TOOLS = {"registration_revoke_site_access", "sharepoint_update_item", "sharepoint_delete_item"}
-# Creating an item twice creates two items; clients must not retry it blindly.
-NOT_IDEMPOTENT_TOOLS = {"sharepoint_create_item"}
+# Creating an item twice creates two items; clients must not retry it blindly. A repeated update
+# with the same etag fails (preconditionFailed) once the first one succeeded.
+NOT_IDEMPOTENT_TOOLS = {"sharepoint_create_item", "sharepoint_update_item"}
 
 
 async def test_annotations_tell_clients_which_tools_write(fake_mcp):

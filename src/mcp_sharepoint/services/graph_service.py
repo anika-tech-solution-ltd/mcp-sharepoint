@@ -51,7 +51,8 @@ def _list_summary(raw: dict[str, Any]) -> ListSummary:
 
 def _list_item(raw: dict[str, Any]) -> ListItem:
     fields = dict(raw.get("fields") or {})
-    fields.pop("@odata.etag", None)
+    # The item eTag and the fields @odata.etag are the same value; Graph accepts either as If-Match.
+    field_etag = fields.pop("@odata.etag", None)
     return ListItem(
         id=str(raw["id"]),
         web_url=raw.get("webUrl"),
@@ -60,13 +61,20 @@ def _list_item(raw: dict[str, Any]) -> ListItem:
         created_by=_who(raw.get("createdBy")),
         last_modified=raw.get("lastModifiedDateTime"),
         last_modified_by=_who(raw.get("lastModifiedBy")),
+        etag=raw.get("eTag") or field_etag,
         fields=fields,
     )
 
 
 class GraphSharePointService:
-    def __init__(self, graph: GraphClient) -> None:
+    def __init__(self, graph: GraphClient, *, strict_filter_sites: list[str] | None = None) -> None:
         self._graph = graph
+        # Sites (by URL) where a filter or sort on a non-indexed column must fail rather than be
+        # allowed with the "may fail randomly" header: the list write (records) sites.
+        self._strict_sites = {s.strip().rstrip("/").lower() for s in strict_filter_sites or []}
+
+    def _allow_non_indexed(self, site: str) -> bool:
+        return site.strip().rstrip("/").lower() not in self._strict_sites
 
     async def aclose(self) -> None:
         await self._graph.aclose()
@@ -135,9 +143,9 @@ class GraphSharePointService:
         headers: dict[str, str] = {}
         if filter:
             params["$filter"] = filter
-            headers["Prefer"] = _NON_INDEXED_PREFER
         if order_by:
             params["$orderby"] = order_by
+        if (filter or order_by) and self._allow_non_indexed(site):
             headers["Prefer"] = _NON_INDEXED_PREFER
         data = await self._page(
             f"sites/{site_id}/lists/{list_seg}/items", params, page_token, headers=headers or None

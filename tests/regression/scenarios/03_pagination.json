@@ -10,7 +10,7 @@
     "name": "second page of sites is the last",
     "tool": "sharepoint_list_sites",
     "args": {"top": 2, "page_token": "{next}"},
-    "expect": {"length": {"sites": 1}, "equals": {"sites.0.name": "projects"}, "absent": ["next_page_token"]}
+    "expect": {"length": {"sites": 2}, "equals": {"sites.0.name": "projects", "sites.1.name": "Academy"}, "absent": ["next_page_token"]}
   },
   {
     "name": "items paginate",

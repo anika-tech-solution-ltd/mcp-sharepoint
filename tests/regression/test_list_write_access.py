@@ -49,6 +49,7 @@ def http():
         registration_catalog_site_url=CATALOG,
         list_write_enabled=True,
         list_write_sites=[DATA_SITE],
+        list_write_deletable_lists=["Registrations"],
     )
     with TestClient(
         create_app(settings, token_verifier=make_verifier(FACTORY)), base_url=PUBLIC_URL

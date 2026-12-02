@@ -58,7 +58,9 @@ for other managed sites. All are idempotent. Only external guests are managed, n
 LIST_WRITE_INSTRUCTIONS = """
 List writes (sharepoint_create_item / sharepoint_update_item / sharepoint_delete_item, need the list
 write role) work only on the writable sites named in their descriptions. Read a list first with
-sharepoint_list_items to learn its column internal names. Creating is not idempotent.
+sharepoint_list_items to learn its column internal names. Creating is not idempotent (a unique
+column turns a duplicate into error code conflict). Updates need the item's etag from your last read
+(stale: preconditionFailed, read again). Deletes only in the lists named in the delete tool.
 """
 
 
@@ -112,7 +114,7 @@ def create_mcp_server(
     if settings.list_write_enabled:
         register_list_write_tools(
             mcp,
-            list_writer or build_list_write_service(settings),
+            list_writer or build_list_write_service(settings, service),
             role=settings.list_write_role,
             require_role=settings.auth_mode is AuthMode.ENTRA,
         )
@@ -173,7 +175,7 @@ def create_app(
     if settings.registration_enabled and registration is None:
         registration = build_registration_service(settings)
     if settings.list_write_enabled and list_writer is None:
-        list_writer = build_list_write_service(settings)
+        list_writer = build_list_write_service(settings, service)
     mcp = create_mcp_server(
         settings,
         service,

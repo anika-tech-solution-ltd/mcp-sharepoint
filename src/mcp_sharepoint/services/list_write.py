@@ -1,12 +1,17 @@
 """Create, update and delete SharePoint list items on a fixed set of sites.
 
-Behind the ``sharepoint_*_item`` write tools. Rules enforced here, whatever the caller asks:
+Behind the ``sharepoint_*_item`` write tools. Rules enforced here, whatever the caller asks, all
+before any Graph call:
 
 * only the sites in MCPSP_LIST_WRITE_SITES can be written to
 * items only: no list, column, site or permission changes
-* field names must be column internal names; values must be plain JSON values (text, numbers,
-  booleans, null, or a list of those for multi-value columns). Lookup / person columns are set
-  with ``<Column>LookupId``; multi-value ones also need ``<Column>@odata.type``.
+* with a records schema (MCPSP_LIST_WRITE_SCHEMA_PATH): only its lists and columns, values of the
+  column's type (see records_schema.py). Without one: any column internal name, plain JSON values
+* updates need the item's etag (sent as If-Match): a stale etag fails with ``preconditionFailed``
+* deletes only in MCPSP_LIST_WRITE_DELETABLE_LISTS (default: none), otherwise ``forbidden``
+* a duplicate in a unique column fails with ``conflict`` and is never retried
+
+Error messages and logs name columns, never their values.
 
 Writes go through the separate write app (certificate), which has a Sites.Selected "write" grant
 on these sites only.
@@ -15,23 +20,37 @@ on these sites only.
 from __future__ import annotations
 
 import re
-from typing import Any, Protocol
+import uuid
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel
 
 from ..config import Backend, Settings
 from ..graph import GraphClient, MsalTokenProvider
-from ..graph.errors import InvalidInputError, NotFoundError
+from ..graph.errors import (
+    ConflictError,
+    ForbiddenError,
+    GraphError,
+    InvalidInputError,
+    NotFoundError,
+    PreconditionFailedError,
+)
 from ..models import ListItem
 from .graph_service import _list_item
 from .identifiers import item_segment, list_segment, site_path
+from .records_schema import RecordsSchema
+
+if TYPE_CHECKING:
+    from .fake_service import FakeSharePointService
 
 MAX_FIELDS = 100
 MAX_TEXT = 65_536
 MAX_MULTI = 500
+MAX_ETAG = 200
 _FIELD_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,254}(@odata\.type)?$")
 _ODATA_TYPE = re.compile(r"^Collection\(Edm\.(String|Int32|Int64|Double|Boolean)\)$")
 _SCALAR = (str, int, float, bool)
+DEFAULT_FAKE_LISTS = ("Registrations", "Enrolments")
 
 
 class ItemDeleted(BaseModel):
@@ -45,15 +64,16 @@ class ListStore(Protocol):
     async def create(self, site_url: str, list_seg: str, fields: dict[str, Any]) -> dict[str, Any]: ...
 
     async def update(
-        self, site_url: str, list_seg: str, item_seg: str, fields: dict[str, Any]
+        self, site_url: str, list_seg: str, item_seg: str, fields: dict[str, Any], etag: str
     ) -> dict[str, Any]: ...
 
-    async def delete(self, site_url: str, list_seg: str, item_seg: str) -> bool: ...
+    async def delete(self, site_url: str, list_seg: str, item_seg: str, etag: str | None = None) -> bool: ...
 
     async def aclose(self) -> None: ...
 
 
 def validate_fields(fields: dict[str, Any] | None) -> dict[str, Any]:
+    """Generic checks, used when no records schema is configured."""
     if not isinstance(fields, dict) or not fields:
         raise InvalidInputError("fields must be a non-empty object of column internal name -> value")
     if len(fields) > MAX_FIELDS:
@@ -61,7 +81,7 @@ def validate_fields(fields: dict[str, Any] | None) -> dict[str, Any]:
     for key, value in fields.items():
         if not isinstance(key, str) or not _FIELD_KEY.match(key):
             raise InvalidInputError(
-                f"Invalid field name {key!r}: use the column's internal name (letters, digits, _)"
+                f"Invalid field name {str(key)[:80]!r}: use the column's internal name (letters, digits, _)"
             )
         if key.endswith("@odata.type"):
             if not isinstance(value, str) or not _ODATA_TYPE.match(value):
@@ -80,12 +100,43 @@ def validate_fields(fields: dict[str, Any] | None) -> dict[str, Any]:
     return fields
 
 
+def _etag(etag: str | None, *, required: bool) -> str | None:
+    if etag is None or etag == "":
+        if required:
+            raise InvalidInputError("etag is required: pass the etag of the item as you last read it")
+        return None
+    if not isinstance(etag, str) or len(etag) > MAX_ETAG or any(c in etag for c in "\r\n"):
+        raise InvalidInputError("etag must be the item's etag as returned by the read or write tools")
+    return etag
+
+
+def _sanitised(exc: GraphError) -> GraphError:
+    """SharePoint's own 400 messages can quote the rejected value; keep only its code."""
+    if exc.status == 400 and not isinstance(exc, InvalidInputError):
+        return GraphError(
+            f"SharePoint rejected the write ({exc.code}). Check the column names and value types.",
+            status=400,
+            code="invalidInput",
+            request_id=exc.request_id,
+        )
+    return exc
+
+
 class ListWriteService:
-    def __init__(self, store: ListStore, sites: list[str]) -> None:
+    def __init__(
+        self,
+        store: ListStore,
+        sites: list[str],
+        *,
+        schema: RecordsSchema | None = None,
+        deletable_lists: list[str] | None = None,
+    ) -> None:
         if not sites:
             raise ValueError("at least one list write site is required")
         self.store = store
         self.sites = sites
+        self.schema = schema
+        self.deletable_lists = list(deletable_lists or [])
 
     def _site(self, site_url: str | None) -> str:
         if not site_url:
@@ -98,24 +149,58 @@ class ListWriteService:
             "List writes are not enabled for that site. Writable sites: " + ", ".join(self.sites)
         )
 
+    def _checked(self, list_ref: str, fields: dict[str, Any], *, creating: bool) -> str:
+        """Validate; return the list to address (the schema's title when there is a schema)."""
+        if self.schema is None:
+            validate_fields(fields)
+            return list_ref
+        return self.schema.validate(list_ref, fields, creating=creating).title
+
+    def _list_title(self, list_ref: str) -> str:
+        return self.schema.list_spec(list_ref).title if self.schema else list_ref
+
     async def create_item(self, site_url: str | None, list_ref: str, fields: dict[str, Any]) -> ListItem:
         site = self._site(site_url)
-        raw = await self.store.create(site, list_segment(list_ref), validate_fields(fields))
+        title = self._checked(list_ref, fields, creating=True)
+        try:
+            raw = await self.store.create(site, list_segment(title), fields)
+        except GraphError as exc:
+            raise _sanitised(exc) from None
         return _list_item(raw)
 
     async def update_item(
-        self, site_url: str | None, list_ref: str, item_id: str, fields: dict[str, Any]
+        self,
+        site_url: str | None,
+        list_ref: str,
+        item_id: str,
+        fields: dict[str, Any],
+        etag: str | None,
     ) -> ListItem:
         site = self._site(site_url)
-        fields = validate_fields(fields)
-        raw = await self.store.update(site, list_segment(list_ref), item_segment(item_id), fields)
+        title = self._checked(list_ref, fields, creating=False)
+        tag = _etag(etag, required=True)
+        assert tag is not None
+        try:
+            raw = await self.store.update(site, list_segment(title), item_segment(item_id), fields, tag)
+        except GraphError as exc:
+            raise _sanitised(exc) from None
         return _list_item(raw)
 
-    async def delete_item(self, site_url: str | None, list_ref: str, item_id: str) -> ItemDeleted:
+    async def delete_item(
+        self, site_url: str | None, list_ref: str, item_id: str, etag: str | None = None
+    ) -> ItemDeleted:
         site = self._site(site_url)
+        title = self._list_title(list_ref)
+        if title.lower() not in {name.lower() for name in self.deletable_lists}:
+            allowed = ", ".join(self.deletable_lists) or "none"
+            raise ForbiddenError(f"Deleting items in '{title}' is not allowed. Deletable lists: {allowed}.")
         item = item_segment(item_id)
-        deleted = await self.store.delete(site, list_segment(list_ref), item)
-        return ItemDeleted(site_url=site, list=list_ref, item_id=item, deleted=deleted)
+        tag = _etag(etag, required=False)
+        try:
+            deleted = await self.store.delete(site, list_segment(title), item, tag)
+        except GraphError as exc:
+            raise _sanitised(exc) from None
+        return ItemDeleted(site_url=site, list=title, item_id=item, deleted=deleted)
 
     async def aclose(self) -> None:
         await self.store.aclose()
@@ -141,14 +226,15 @@ class GraphListStore:
         )
 
     async def update(
-        self, site_url: str, list_seg: str, item_seg: str, fields: dict[str, Any]
+        self, site_url: str, list_seg: str, item_seg: str, fields: dict[str, Any], etag: str
     ) -> dict[str, Any]:
         path = f"{await self._items(site_url, list_seg)}/{item_seg}"
-        await self._graph.patch(f"{path}/fields", json=fields)
+        await self._graph.patch(f"{path}/fields", json=fields, headers={"If-Match": etag}, idempotent=False)
+        # Read the item back for its new eTag and the standard item properties.
         return await self._graph.get(path, params={"$expand": "fields"})
 
-    async def list_names(self, site_url: str) -> list[str]:
-        """Visible lists (not libraries) on the site, for the setup check."""
+    async def list_names(self, site_url: str, *, include_hidden: bool = False) -> list[str]:
+        """Lists (not libraries) on the site, for the setup check."""
         await self._items(site_url, "x")  # resolves and caches the site id
         data = await self._graph.get(
             f"sites/{self._site_ids[site_url.lower()]}/lists",
@@ -157,13 +243,14 @@ class GraphListStore:
         return sorted(
             raw.get("displayName", "")
             for raw in data.get("value", [])
-            if not (raw.get("list") or {}).get("hidden")
+            if (include_hidden or not (raw.get("list") or {}).get("hidden"))
             and (raw.get("list") or {}).get("template") != "documentLibrary"
         )
 
-    async def delete(self, site_url: str, list_seg: str, item_seg: str) -> bool:
+    async def delete(self, site_url: str, list_seg: str, item_seg: str, etag: str | None = None) -> bool:
+        headers = {"If-Match": etag} if etag else None
         try:
-            await self._graph.delete(f"{await self._items(site_url, list_seg)}/{item_seg}")
+            await self._graph.delete(f"{await self._items(site_url, list_seg)}/{item_seg}", headers=headers)
         except NotFoundError:
             return False
         return True
@@ -173,64 +260,157 @@ class GraphListStore:
 
 
 class FakeListStore:
-    """In memory, for dev and tests. Each writable site has the lists in ``lists``."""
+    """In memory, for dev and tests, sharing its data with the fake read backend.
 
-    def __init__(self, lists: tuple[str, ...] = ("Registrations", "Enrolments")) -> None:
-        self.lists = {name.lower(): name for name in lists}
-        self.items: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
-        self._next = 1
+    Each writable site is added to ``read`` with the schema's lists (or ``Registrations`` and
+    ``Enrolments`` without a schema), so items written here show up in ``sharepoint_list_items``.
+    Like SharePoint it enforces unique columns (``conflict``), changes the etag on every update and
+    refuses a stale one (``preconditionFailed``), and refuses filters on non-indexed columns of
+    schema lists.
+    """
 
-    def _list(self, site_url: str, list_seg: str) -> tuple[tuple[str, str], str]:
+    def __init__(
+        self,
+        sites: list[str],
+        *,
+        read: FakeSharePointService | None = None,
+        schema: RecordsSchema | None = None,
+    ) -> None:
+        from .fake_service import FakeSharePointService
+
+        self.read = read if read is not None else FakeSharePointService()
+        self._unique: dict[tuple[str, str], list[str]] = {}
+        self._versions: dict[tuple[str, str, str], int] = {}
+        self._next: dict[tuple[str, str], int] = {}
+        for url in sites:
+            if schema is None:
+                specs = [(name, False, None, []) for name in DEFAULT_FAKE_LISTS]
+            else:
+                specs = [
+                    (s.title, s.hidden, s.indexed_fields, s.unique_fields) for s in schema.lists.values()
+                ]
+            site = self.read.add_site(url, [(t, h, i) for t, h, i, _ in specs])
+            for title, _, _, unique in specs:
+                lst = self.read._resolve_list(site["id"], title)
+                self._unique[(site["id"], lst["id"])] = unique
+
+    def _target(self, site_url: str, list_seg: str) -> tuple[tuple[str, str], dict[str, Any], list]:
         from urllib.parse import unquote
 
-        name = unquote(list_seg)
-        if name.lower() not in self.lists:
-            raise NotFoundError(f"List '{name}' does not exist on {site_url}.")
-        return (site_url.lower(), name.lower()), self.lists[name.lower()]
+        site = self.read._resolve_site(site_url)
+        lst = self.read._resolve_list(site["id"], unquote(list_seg))
+        key = (site["id"], lst["id"])
+        return key, lst, self.read._data["items"].setdefault(key, [])
 
-    def _raw(self, site_url: str, list_name: str, item_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+    def _check_unique(
+        self, key: tuple[str, str], rows: list, fields: dict[str, Any], own: str | None
+    ) -> None:
+        for name in self._unique.get(key, []):
+            value = fields.get(name)
+            if value is None:
+                continue
+            if any(r["fields"].get(name) == value and r["id"] != own for r in rows):
+                raise ConflictError()
+
+    def _etag(self, key: tuple[str, str], item_id: str) -> str:
+        version = self._versions.get((*key, item_id), 1)
+        return f'"{uuid.uuid5(uuid.NAMESPACE_URL, f"{key}/{item_id}")},{version}"'
+
+    @staticmethod
+    def _graph_shape(row: dict[str, Any]) -> dict[str, Any]:
         return {
-            "id": item_id,
-            "webUrl": f"{site_url}/Lists/{list_name}/DispForm.aspx?ID={item_id}",
-            "createdDateTime": "2026-12-02T10:00:00Z",
-            "lastModifiedDateTime": "2026-12-02T10:00:00Z",
-            "createdBy": {"application": {"displayName": "AnikaTech MCP Registration"}},
-            "fields": {**fields, "id": item_id},
+            "id": row["id"],
+            "webUrl": row["web_url"],
+            "eTag": row["etag"],
+            "createdDateTime": row["created"],
+            "lastModifiedDateTime": row["last_modified"],
+            "createdBy": {"application": {"displayName": row["created_by"]}},
+            "lastModifiedBy": {"application": {"displayName": row["last_modified_by"]}},
+            "contentType": {"name": row["content_type"]},
+            "fields": dict(row["fields"]),
         }
 
     async def create(self, site_url: str, list_seg: str, fields: dict[str, Any]) -> dict[str, Any]:
-        key, name = self._list(site_url, list_seg)
-        item_id = str(self._next)
-        self._next += 1
-        stored = {k: v for k, v in fields.items() if not k.endswith("@odata.type")}
-        self.items.setdefault(key, {})[item_id] = stored
-        return self._raw(site_url, name, item_id, stored)
+        key, lst, rows = self._target(site_url, list_seg)
+        values = {k: v for k, v in fields.items() if not k.endswith("@odata.type") and v is not None}
+        self._check_unique(key, rows, values, None)
+        number = self._next.get(key, max((int(r["id"]) for r in rows), default=0)) + 1
+        self._next[key] = number
+        item_id = str(number)
+        self._versions[(*key, item_id)] = 1
+        row = {
+            "id": item_id,
+            "web_url": f"{lst['web_url']}/DispForm.aspx?ID={item_id}",
+            "content_type": "Item",
+            "created": "2026-12-02T10:00:00Z",
+            "created_by": "AnikaTech MCP Registration",
+            "last_modified": "2026-12-02T10:00:00Z",
+            "last_modified_by": "AnikaTech MCP Registration",
+            "etag": self._etag(key, item_id),
+            "fields": {**values, "id": item_id},
+        }
+        rows.append(row)
+        return self._graph_shape(row)
+
+    def _row(self, rows: list, item_seg: str, lst: dict[str, Any]) -> dict[str, Any]:
+        for row in rows:
+            if row["id"] == item_seg:
+                return row
+        raise NotFoundError(f"Item {item_seg} does not exist in '{lst['display_name']}'.")
 
     async def update(
-        self, site_url: str, list_seg: str, item_seg: str, fields: dict[str, Any]
+        self, site_url: str, list_seg: str, item_seg: str, fields: dict[str, Any], etag: str
     ) -> dict[str, Any]:
-        key, name = self._list(site_url, list_seg)
-        stored = self.items.get(key, {}).get(item_seg)
-        if stored is None:
-            raise NotFoundError(f"Item {item_seg} does not exist in '{name}'.")
-        stored.update({k: v for k, v in fields.items() if not k.endswith("@odata.type")})
-        return self._raw(site_url, name, item_seg, stored)
+        key, lst, rows = self._target(site_url, list_seg)
+        row = self._row(rows, item_seg, lst)
+        if etag != "*" and etag != row["etag"]:
+            raise PreconditionFailedError()
+        changes = {k: v for k, v in fields.items() if not k.endswith("@odata.type")}
+        self._check_unique(key, rows, changes, item_seg)
+        for name, value in changes.items():
+            if value is None:
+                row["fields"].pop(name, None)
+            else:
+                row["fields"][name] = value
+        self._versions[(*key, item_seg)] = self._versions.get((*key, item_seg), 1) + 1
+        row["etag"] = self._etag(key, item_seg)
+        row["last_modified"] = "2026-12-02T10:05:00Z"
+        return self._graph_shape(row)
 
-    async def list_names(self, site_url: str) -> list[str]:
-        return sorted(self.lists.values())
+    async def list_names(self, site_url: str, *, include_hidden: bool = False) -> list[str]:
+        site = self.read._resolve_site(site_url)
+        return sorted(
+            lst["display_name"]
+            for lst in self.read._data["lists"].get(site["id"], [])
+            if include_hidden or not lst["hidden"]
+        )
 
-    async def delete(self, site_url: str, list_seg: str, item_seg: str) -> bool:
-        key, _ = self._list(site_url, list_seg)
-        return self.items.get(key, {}).pop(item_seg, None) is not None
+    async def delete(self, site_url: str, list_seg: str, item_seg: str, etag: str | None = None) -> bool:
+        _, lst, rows = self._target(site_url, list_seg)
+        try:
+            row = self._row(rows, item_seg, lst)
+        except NotFoundError:
+            return False
+        if etag and etag != "*" and etag != row["etag"]:
+            raise PreconditionFailedError()
+        rows.remove(row)
+        return True
 
     async def aclose(self) -> None:
         return None
 
 
-def build_list_write_service(settings: Settings) -> ListWriteService:
+def build_list_write_service(settings: Settings, read: object | None = None) -> ListWriteService:
+    """``read``: with the fake backend, the read service to share data with (so writes are visible)."""
+    from .fake_service import FakeSharePointService
+
     sites = settings.list_write_site_urls
+    schema = settings.list_write_schema
+    deletable = settings.list_write_deletable_lists
     if settings.backend is Backend.FAKE:
-        return ListWriteService(FakeListStore(), sites)
+        shared = read if isinstance(read, FakeSharePointService) else None
+        store = FakeListStore(sites, read=shared, schema=schema)
+        return ListWriteService(store, sites, schema=schema, deletable_lists=deletable)
     tokens = MsalTokenProvider(
         tenant_id=settings.tenant_id,
         client_id=settings.registration_client_id,
@@ -243,4 +423,4 @@ def build_list_write_service(settings: Settings) -> ListWriteService:
         timeout=settings.graph_timeout_seconds,
         max_retries=settings.graph_max_retries,
     )
-    return ListWriteService(GraphListStore(graph), sites)
+    return ListWriteService(GraphListStore(graph), sites, schema=schema, deletable_lists=deletable)

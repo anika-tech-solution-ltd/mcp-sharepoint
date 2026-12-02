@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import copy
 import re
+import uuid
 from typing import Any
+from urllib.parse import urlsplit
 
 from ..graph.errors import InvalidInputError, NotFoundError
 from ..models import ItemsPage, ListItem, ListsPage, ListSummary, SiteDetail, SitesPage, SiteSummary
@@ -33,6 +35,7 @@ def _site(site_id: str, name: str, display: str, path: str, desc: str) -> dict[s
         "created": "2025-01-15T10:00:00Z",
         "last_modified": _TS,
         "path": path,
+        "host": HOST,
     }
 
 
@@ -151,16 +154,77 @@ def _item(item_id: int, url: str, fields: dict[str, Any]) -> dict[str, Any]:
         "created_by": "admin@contoso.onmicrosoft.com",
         "last_modified": _TS,
         "last_modified_by": "admin@contoso.onmicrosoft.com",
+        "etag": f'"{uuid.uuid5(uuid.NAMESPACE_URL, url)},1"',
         "fields": {"id": str(item_id), **fields},
     }
 
 
-_EQ_FILTER = re.compile(r"^\s*fields/(\w+)\s+eq\s+(?:'([^']*)'|(-?\d+(?:\.\d+)?))\s*$")
+# fields/<Name> eq <value>, optionally joined with "and"; text values use OData quoting ('' = ').
+_EQ_CLAUSE = re.compile(
+    r"\s*fields/(\w+)\s+eq\s+(?:'((?:[^']|'')*)'|(-?\d+(?:\.\d+)?)|(true|false))\s*(?:and\b|$)",
+    re.IGNORECASE,
+)
+
+
+def parse_eq_filter(text: str) -> list[tuple[str, Any]]:
+    clauses: list[tuple[str, Any]] = []
+    pos = 0
+    while pos < len(text):
+        m = _EQ_CLAUSE.match(text, pos)
+        if not m or m.end() == pos:
+            raise InvalidInputError(
+                "The fake backend supports only filters of the form: "
+                "fields/<Name> eq 'value' [and fields/<Name> eq 'value' ...]"
+            )
+        name, quoted, number, boolean = m.groups()
+        if quoted is not None:
+            value: Any = quoted.replace("''", "'")
+        elif number is not None:
+            value = float(number)
+        else:
+            value = boolean.lower() == "true"
+        clauses.append((name, value))
+        pos = m.end()
+    if not clauses or text.rstrip().lower().endswith("and"):
+        raise InvalidInputError("Invalid filter")
+    return clauses
 
 
 class FakeSharePointService:
     def __init__(self) -> None:
         self._data = _build_dataset()
+        # (site id, list id) -> indexed columns; filtering on any other column fails, as on Graph
+        # without the Prefer header. Only set for lists added with add_site (the records sites).
+        self.indexed: dict[tuple[str, str], set[str]] = {}
+
+    def add_site(self, url: str, lists: list[tuple[str, bool, set[str] | None]]) -> dict[str, Any]:
+        """Add a site (e.g. a list write site) with empty lists: (title, hidden, indexed columns)."""
+        parts = urlsplit(url.rstrip("/"))
+        host, path = (parts.hostname or HOST).lower(), parts.path
+        for existing in self._data["sites"]:
+            if existing["host"] == host and existing["path"].lower() == path.lower():
+                site = existing
+                break
+        else:
+            seed = uuid.uuid5(uuid.NAMESPACE_URL, f"{host}{path.lower()}")
+            web = uuid.uuid5(seed, "web")
+            name = path.rstrip("/").rsplit("/", 1)[-1] or "root"
+            site = _site(f"{host},{seed},{web}", name, name, path, f"{name} (added)")
+            site.update(host=host, web_url=f"https://{host}{path}")
+            self._data["sites"].append(site)
+            self._data["lists"][site["id"]] = []
+        current = {lst["display_name"].lower() for lst in self._data["lists"][site["id"]]}
+        for title, hidden, indexed in lists:
+            if title.lower() in current:
+                continue
+            list_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{site['id']}/{title.lower()}"))
+            self._data["lists"][site["id"]].append(
+                _list(list_id, title, title, site["web_url"], "genericList", hidden=hidden)
+            )
+            self._data["items"][(site["id"], list_id)] = []
+            if indexed is not None:
+                self.indexed[(site["id"], list_id)] = set(indexed)
+        return site
 
     async def aclose(self) -> None:
         return None
@@ -187,7 +251,7 @@ class FakeSharePointService:
                 return s
             if path == f"sites/{s['id']}":
                 return s
-            if ":" in path and path.lower() == f"sites/{HOST}:{s['path']}".lower():
+            if ":" in path and path.lower() == f"sites/{s['host']}:{s['path']}".lower():
                 return s
             if path == f"sites/{HOST}" and s["id"] == ROOT_ID:
                 return s
@@ -247,17 +311,15 @@ class FakeSharePointService:
         lst = self._resolve_list(s["id"], list_ref)
         fields = field_names(fields)
         rows = copy.deepcopy(self._data["items"].get((s["id"], lst["id"]), []))
+        indexed = self.indexed.get((s["id"], lst["id"]))
         if filter:
-            m = _EQ_FILTER.match(filter)
-            if not m:
-                raise InvalidInputError(
-                    "The fake backend supports only filters of the form: fields/<Name> eq 'value'"
-                )
-            name, text, number = m.groups()
-            expected: Any = text if text is not None else float(number)
-            rows = [r for r in rows if r["fields"].get(name) == expected]
+            clauses = parse_eq_filter(filter)
+            for name, _ in clauses:
+                self._check_indexed(indexed, name)
+            rows = [r for r in rows if all(r["fields"].get(n) == v for n, v in clauses)]
         if order_by:
             name, _, direction = order_by.replace("fields/", "").partition(" ")
+            self._check_indexed(indexed, name)
             rows.sort(
                 key=lambda r: (r["fields"].get(name) is None, r["fields"].get(name)),
                 reverse=direction.strip().lower() == "desc",
@@ -269,6 +331,13 @@ class FakeSharePointService:
         return ItemsPage(
             site_id=s["id"], list_id=list_ref, items=[ListItem(**r) for r in page], next_page_token=nxt
         )
+
+    @staticmethod
+    def _check_indexed(indexed: set[str] | None, name: str) -> None:
+        if indexed is not None and name not in indexed and name not in {"id", "ID"}:
+            raise InvalidInputError(
+                f"Field '{name}' cannot be referenced in filter or orderby as it is not indexed."
+            )
 
     async def get_item(self, site: str, list_ref: str, item_id: str) -> ListItem:
         s = self._resolve_site(site)

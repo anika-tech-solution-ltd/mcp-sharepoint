@@ -11,10 +11,13 @@ import re
 from enum import StrEnum
 from functools import cached_property
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+if TYPE_CHECKING:
+    from .services.records_schema import RecordsSchema
 
 
 class Environment(StrEnum):
@@ -102,6 +105,12 @@ class Settings(BaseSettings):
     list_write_enabled: bool = False
     list_write_sites: CsvList = Field(default_factory=list)
     list_write_role: str = "Lists.Write"  # app role callers need for these tools
+    # Records schema (the funnel's lists.json): only its lists/columns/value types may be written.
+    # A file path, or the name of a schema bundled with the server (academy-records-schema.json).
+    # Empty: any column internal name is accepted.
+    list_write_schema_path: str = ""
+    # Lists whose items may be deleted. Empty (the default): no deletes at all.
+    list_write_deletable_lists: CsvList = Field(default_factory=list)
     max_page_size: int = Field(default=200, ge=1, le=999)
 
     @field_validator(
@@ -113,6 +122,7 @@ class Settings(BaseSettings):
         "registration_sites",
         "registration_blocked_email_domains",
         "list_write_sites",
+        "list_write_deletable_lists",
         mode="before",
     )
     @classmethod
@@ -209,6 +219,17 @@ class Settings(BaseSettings):
                     )
             if not self.list_write_role:
                 problems.append("MCPSP_LIST_WRITE_ROLE must not be empty")
+            if self.list_write_schema_path:
+                try:
+                    schema = self.list_write_schema
+                except ValueError as exc:
+                    problems.append(f"MCPSP_LIST_WRITE_SCHEMA_PATH: {exc}")
+                else:
+                    for name in self.list_write_deletable_lists:
+                        if schema is not None and name.lower() not in schema.lists:
+                            problems.append(
+                                f"MCPSP_LIST_WRITE_DELETABLE_LISTS: '{name}' is not in the records schema"
+                            )
             if self.backend is Backend.GRAPH:
                 if not self.registration_client_id:
                     problems.append(
@@ -251,6 +272,14 @@ class Settings(BaseSettings):
                 out.append(site)
         return out
 
+    @cached_property
+    def list_write_schema(self) -> RecordsSchema | None:
+        if not self.list_write_schema_path:
+            return None
+        from .services.records_schema import RecordsSchema
+
+        return RecordsSchema.load(self.list_write_schema_path)
+
     @property
     def registration_redirect_url(self) -> str:
         return (
@@ -281,4 +310,10 @@ class Settings(BaseSettings):
             "list_write_enabled": self.list_write_enabled,
             "list_write_sites": self.list_write_site_urls if self.list_write_enabled else [],
             "list_write_role": self.list_write_role,
+            "list_write_schema_version": (
+                self.list_write_schema.version
+                if self.list_write_enabled and self.list_write_schema_path
+                else None
+            ),
+            "list_write_deletable_lists": self.list_write_deletable_lists if self.list_write_enabled else [],
         }

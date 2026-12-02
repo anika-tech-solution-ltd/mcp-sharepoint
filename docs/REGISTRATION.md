@@ -112,11 +112,13 @@ MCPSP_REGISTRATION_CLIENT_CERTIFICATE_FILE=scripts/entra/registration-cert.pem
 MCPSP_REGISTRATION_CATALOG_SITE_URL=https://anikatech.sharepoint.com/sites/CourseCatalog
 MCPSP_LIST_WRITE_ENABLED=true
 MCPSP_LIST_WRITE_SITES=https://anikatech.sharepoint.com/sites/AnikaTechAcademy
+MCPSP_LIST_WRITE_SCHEMA_PATH=academy-records-schema.json
+MCPSP_LIST_WRITE_DELETABLE_LISTS=IdempotencyClaims,SeatReservations
 ```
 
 ```powershell
 mcp-sharepoint check-registration --email someone@example.com
-mcp-sharepoint check-list-write --list <a list title>   # creates and deletes one test item
+mcp-sharepoint check-list-write --list IdempotencyClaims   # write smoke test; leaves nothing behind
 ```
 
 Then try a real registration with your own personal email through the test console

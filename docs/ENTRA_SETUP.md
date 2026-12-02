@@ -67,6 +67,16 @@ Grant-PnPAzureADAppSitePermission -AppId <client-id> -DisplayName "mcp-sharepoin
 > Note: `sharepoint_list_sites` (Graph site search) only returns sites the app can access.
 > With `Sites.Selected` it will list only the granted sites, which is usually what you want.
 
+### Write identity (decided 2 Dec 2026)
+
+Writes to the records site (`/sites/AnikaTechAcademy`) use a **separate write app**, *AnikaTech MCP
+Registration* (certificate auth), not this read app. The read app keeps **read** grants only; the
+write app has a `Sites.Selected` **write** grant on AnikaTechAcademy only (and full control on the
+registration sites, for Visitors-group membership). Granted by
+`register-write-app.ps1 -ListSiteUrls <site>`. Why: every MCP request runs as the read app, so a
+leaked read secret must not be able to write. The server's tools only write list items; lists and
+columns are provisioned by an admin with PnP. See [REGISTRATION.md](REGISTRATION.md).
+
 ## 3. Client secret (outbound)
 
 **Certificates & secrets → New client secret**. Copy the **value** straight into Secret Manager with
@@ -92,6 +102,11 @@ If services (e.g. the migration agent) will call the server with app-only tokens
 value `MCP.Access` (= `MCPSP_AUTH_APP_ROLE`). Assign it to the calling app (its API permissions →
 *My APIs* → mcp-sharepoint → Application permissions → MCP.Access → admin consent), then add that
 app's client id to `MCPSP_ALLOWED_CLIENT_APP_IDS`.
+
+Write tools need a further role on the same app registration: **`Lists.Write`** for the list write
+tools, **`Registration.Manage`** for the registration tools (`register-app.ps1` creates both). An
+automation app such as the conversion funnel's backend gets *MCP.Access* **and** *Lists.Write* the
+same way (Application permissions → admin consent) and its client id in `MCPSP_ALLOWED_CLIENT_APP_IDS`.
 
 ## 5. Restrict who can sign in (recommended, defence in depth)
 

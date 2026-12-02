@@ -10,16 +10,14 @@ from typing import TypeVar
 from mcp.server.auth.middleware.auth_context import get_access_token
 from pydantic import BaseModel
 
-from ..graph import GraphError
+from ..graph.errors import ForbiddenError as _Forbidden
 
 M = TypeVar("M", bound=BaseModel)
 
 
-class ForbiddenError(GraphError):
+class ForbiddenError(_Forbidden):
     def __init__(self, role: str, what: str) -> None:
-        super().__init__(
-            f"The caller needs the '{role}' app role to use {what}.", status=403, code="forbidden"
-        )
+        super().__init__(f"The caller needs the '{role}' app role to use {what}.")
 
 
 def caller_roles() -> list[str] | None:
