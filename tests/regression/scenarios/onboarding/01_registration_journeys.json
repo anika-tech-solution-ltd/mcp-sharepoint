@@ -1,0 +1,25 @@
+{
+  "description": "Typical registration journeys over several scheduled runs",
+  "settings": {"internal_email_domains": "anikatech.co.uk"},
+  "customers": [
+    {"n": 1, "email": "asha@example.com"},
+    {"n": 2, "email": "ben@example.org", "email_verified": false},
+    {"n": 3, "email": "chen@example.net", "tags": []},
+    {"n": 4, "email": "dana@anikatech.co.uk"},
+    {"n": 5, "email": "eve@example.com", "phone": null}
+  ],
+  "runs": [
+    {
+      "expect": {"1": "onboarded", "2": "skipped:email_not_verified", "3": "skipped:phone_not_verified",
+                 "4": "skipped:internal_domain", "5": "skipped:no_phone"},
+      "expect_invited": ["asha@example.com"],
+      "expect_visitors": ["asha_example.com#EXT#@anikatech.onmicrosoft.com"]
+    },
+    {
+      "description": "Ben verifies his email, Chen verifies her phone in Shopify",
+      "update": {"2": {"email_verified": true}, "3": {"tags": ["phone_verified"]}},
+      "expect": {"1": "skipped:already_onboarded", "2": "onboarded", "3": "onboarded"},
+      "expect_invited": ["asha@example.com", "ben@example.org", "chen@example.net"]
+    }
+  ]
+}

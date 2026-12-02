@@ -1,0 +1,23 @@
+{
+  "description": "Outages are retried without re-inviting; bad addresses and staff emails need a human",
+  "customers": [
+    {"n": 1, "email": "asha@example.com"},
+    {"n": 2, "email": "bad@example.com"},
+    {"n": 3, "email": "ceo@example.com"}
+  ],
+  "directory_members": {"ceo@example.com": "ceo@anikatech.co.uk"},
+  "reject_emails": ["bad@example.com"],
+  "runs": [
+    {
+      "sharepoint_fail_next": 1,
+      "expect": {"1": "failed_retry", "2": "failed_permanent", "3": "failed_permanent:matches_internal_user"},
+      "expect_ok": false,
+      "expect_tags": {"2": ["entra-onboarding-failed"], "3": ["entra-onboarding-failed"]}
+    },
+    {
+      "expect": {"1": "onboarded", "2": "skipped:previously_failed", "3": "skipped:previously_failed"},
+      "expect_ok": true,
+      "expect_invited": ["asha@example.com"]
+    }
+  ]
+}
