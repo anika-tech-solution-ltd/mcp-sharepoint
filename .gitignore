@@ -30,3 +30,6 @@ token.txt
 .DS_Store
 Thumbs.db
 scripts/gcp/config.env
+
+# Entra registration summary (tenant/app ids)
+scripts/entra/registration.json
