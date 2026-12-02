@@ -3,7 +3,7 @@
 > **Model Context Protocol server exposing SharePoint Online and Microsoft Graph to Claude and other MCP clients.**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Status: Design](https://img.shields.io/badge/Status-Design-orange.svg)](#project-status)
+[![Status: MVP in development](https://img.shields.io/badge/Status-MVP%20in%20development-yellow.svg)](#project-status)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-green.svg)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/Protocol-MCP-purple.svg)](https://modelcontextprotocol.io/)
 
@@ -61,7 +61,7 @@ Each tool returns structured JSON suitable for LLM consumption, with standardise
 │   agent framework, custom app)       │
 └──────────────────────────────────────┘
                │
-               ▼  MCP protocol (stdio or SSE)
+               ▼  MCP protocol (Streamable HTTP, or stdio locally)
 ┌──────────────────────────────────────┐
 │  mcp-sharepoint server (Python)      │
 │  ─ MCP Python SDK                    │
@@ -85,7 +85,12 @@ Supports both common Azure AD app registration patterns:
 - **Delegated permissions** — user signs in; server acts on behalf of user; respects user permissions
 - **Application permissions** — server uses client credentials; acts as itself; needs admin consent
 
-Auth implementation uses **MSAL for Python**. Token caching is local and encrypted at rest.
+Auth implementation uses **MSAL for Python**.
+
+**v0.1 (hosted MVP)** uses *application permissions* for Graph (credentials in Google Secret Manager,
+ideally scoped with `Sites.Selected`) and requires every MCP client to present a **Microsoft Entra ID
+token** for the server's own API. Only users whose sign-in domain is on the allowlist (and approved
+automation apps) are accepted. See [docs/ENTRA_SETUP.md](docs/ENTRA_SETUP.md).
 
 ## Technology stack
 
@@ -100,7 +105,16 @@ Auth implementation uses **MSAL for Python**. Token caching is local and encrypt
 
 ## Project status
 
-**Current phase**: Design. Implementation begins Q1 2027.
+**Current phase**: Phase 1 — v0.1 MVP in development. Implemented so far:
+
+| Tool | Status |
+|---|---|
+| `sharepoint_list_sites` | ✅ MVP |
+| `sharepoint_get_site` | ✅ MVP |
+| `sharepoint_list_lists` | ✅ MVP |
+| `sharepoint_list_items` | ✅ MVP (filter, order, column selection, pagination) |
+| `sharepoint_get_item` | ✅ MVP |
+| everything else listed above | planned |
 
 ### Roadmap
 
@@ -123,36 +137,55 @@ Auth implementation uses **MSAL for Python**. Token caching is local and encrypt
 
 ## Getting started
 
-> **Note**: implementation has not yet started. Expected first release Q1 2027.
+### Run locally in two minutes (no tenant needed)
 
-When available, installation will be:
+```powershell
+git clone https://github.com/anika-tech-solution-ltd/mcp-sharepoint
+cd mcp-sharepoint
+.\scripts\dev.ps1          # or: scripts/dev.sh
+```
+
+This starts the server with a built-in **fake SharePoint** (sample sites, lists and items) and serves
+the **test console** at http://127.0.0.1:8080/console/ — open it to explore tools and run smoke tests.
+The MCP endpoint is `http://127.0.0.1:8080/mcp`.
+
+Against a real tenant, copy `.env.example` to `.env`, set `MCPSP_BACKEND=graph` and the Graph
+credentials, and follow [docs/ENTRA_SETUP.md](docs/ENTRA_SETUP.md).
+
+### Deploy to Google Cloud Run
 
 ```bash
-pip install mcp-sharepoint
-mcp-sharepoint --help
+cp scripts/gcp/config.env.example scripts/gcp/config.env   # project, tenant, allowed domains
+scripts/gcp/setup.sh    # APIs, service account, Secret Manager secrets
+scripts/gcp/deploy.sh   # build + deploy, prints the MCP URL
 ```
 
-Or add to Claude Desktop's `claude_desktop_config.json`:
+Full guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-```json
-{
-  "mcpServers": {
-    "sharepoint": {
-      "command": "mcp-sharepoint",
-      "args": ["--tenant", "contoso.onmicrosoft.com"]
-    }
-  }
-}
+### Connect Claude Code
+
+```bash
+claude mcp add --transport http sharepoint https://<your-service>/mcp \
+  --header "Authorization: Bearer $(cat token.txt)"
 ```
 
-Watch and star this repository to be notified when the first release lands.
+### Development
+
+| | |
+|---|---|
+| Run all checks | `.\scripts\test.ps1` (lint, tests, 85% coverage gate, regression pack) |
+| Regression pack | `.\scripts\regression.ps1` — see [docs/TESTING.md](docs/TESTING.md) |
+| Add a tool | [docs/ADDING_A_TOOL.md](docs/ADDING_A_TOOL.md) |
+| Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 
 ## Security considerations
 
-- **Credentials never leave the local machine** — tokens cached in OS keyring, never transmitted beyond Microsoft Graph endpoints
+- **Secrets in a vault** — the Graph client id/secret live in Google Secret Manager, mounted only into the Cloud Run service; only its dedicated service account can read them
+- **Domain-restricted access** — every request needs a valid Entra ID token for this API from an allowed tenant, and the user's sign-in domain must be on the allowlist; browser requests must also come from an allowed origin (DNS-rebinding protection)
+- **Token-leak guards** — the Graph token is never sent to any URL outside the Graph endpoint, including client-supplied pagination tokens
 - **Least-privilege by default** — read-only tool subset exposed first; write tools require explicit opt-in configuration
 - **Admin operations gated** — `sharepoint_run_pnp` and other power-user tools disabled by default; require explicit enablement with audit logging
-- **Audit log** — every tool invocation logged locally with timestamp, caller, parameters and result code
+- **Audit log** — every tool invocation logged (structured JSON in Cloud Logging) with timestamp, caller, parameters, result code and duration
 - **Rate limiting** — built-in throttling respects Microsoft Graph service limits; prevents accidental tenant-level impact
 
 Full security architecture document to follow before v1.0 release.
