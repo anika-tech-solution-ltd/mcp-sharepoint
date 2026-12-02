@@ -29,3 +29,4 @@ token.txt
 .idea/
 .DS_Store
 Thumbs.db
+scripts/gcp/config.env

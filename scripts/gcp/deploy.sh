@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Build from source with Cloud Build and deploy to Cloud Run.
+# Secrets are mounted from Secret Manager as env vars; nothing secret is passed on the command line.
+#
+# Usage: scripts/gcp/deploy.sh            (reads scripts/gcp/config.env)
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+[ -f "$HERE/config.env" ] || { echo "Create scripts/gcp/config.env from config.env.example first" >&2; exit 1; }
+# shellcheck disable=SC1091
+source "$HERE/config.env"
+SA_EMAIL="${RUNTIME_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+
+# Values contain commas, so use '@' as the gcloud list delimiter (the ^@^ prefix).
+env_vars() {
+  local public_url="$1" hosts="$2"
+  printf '^@^'
+  printf '%s' \
+    "MCPSP_ENVIRONMENT=production@MCPSP_BACKEND=graph@MCPSP_AUTH_MODE=entra" \
+    "@MCPSP_TENANT_ID=${TENANT_ID}" \
+    "@MCPSP_AUTH_AUDIENCE=${AUTH_AUDIENCE}@MCPSP_AUTH_SCOPE=${AUTH_SCOPE}" \
+    "@MCPSP_ALLOWED_EMAIL_DOMAINS=${ALLOWED_EMAIL_DOMAINS}" \
+    "@MCPSP_ALLOWED_CLIENT_APP_IDS=${ALLOWED_CLIENT_APP_IDS}" \
+    "@MCPSP_ALLOWED_ORIGINS=${ALLOWED_ORIGINS}" \
+    "@MCPSP_ALLOWED_HOSTS=${hosts}" \
+    "@MCPSP_PUBLIC_BASE_URL=${public_url}" \
+    "@MCPSP_ENABLE_CONSOLE=${ENABLE_CONSOLE}"
+}
+
+echo "==> Deploying ${SERVICE_NAME} to ${REGION} (project ${PROJECT_ID})"
+# --allow-unauthenticated: Cloud Run IAM only understands Google identities, and MCP clients
+# present Entra ID tokens. Access is enforced in the app (Entra token + email domain + origin).
+gcloud run deploy "$SERVICE_NAME" \
+  --project "$PROJECT_ID" \
+  --region "$REGION" \
+  --source "$ROOT" \
+  --service-account "$SA_EMAIL" \
+  --allow-unauthenticated \
+  --ingress all \
+  --cpu 1 --memory 512Mi --concurrency 40 --timeout 300 \
+  --min-instances "$MIN_INSTANCES" --max-instances "$MAX_INSTANCES" \
+  --set-env-vars "$(env_vars "${PUBLIC_BASE_URL}" "")" \
+  --set-secrets "MCPSP_GRAPH_CLIENT_ID=${SECRET_CLIENT_ID}:latest,MCPSP_GRAPH_CLIENT_SECRET=${SECRET_CLIENT_SECRET}:latest" \
+  --quiet
+
+RUN_URL="$(gcloud run services describe "$SERVICE_NAME" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+PUBLIC_URL="${PUBLIC_BASE_URL:-$RUN_URL}"
+HOSTS="${RUN_URL#https://}"
+if [ -n "$PUBLIC_BASE_URL" ]; then HOSTS="${HOSTS},${PUBLIC_BASE_URL#https://}"; fi
+
+echo "==> Pinning public URL and Host allowlist (${HOSTS})"
+gcloud run services update "$SERVICE_NAME" --project "$PROJECT_ID" --region "$REGION" \
+  --update-env-vars "$(env_vars "$PUBLIC_URL" "$HOSTS")" --quiet >/dev/null
+
+cat <<EOF
+
+Deployed.
+  MCP endpoint : ${PUBLIC_URL}/mcp
+  Health       : ${PUBLIC_URL}/healthz
+  Test console : ${PUBLIC_URL}/console/   (if ENABLE_CONSOLE=true)
+
+Smoke test:
+  python scripts/get_token.py --tenant ${TENANT_ID} --client-id <client-app-id> --scope ${AUTH_AUDIENCE}/${AUTH_SCOPE} --out token.txt
+  scripts/smoke-test.sh ${PUBLIC_URL} token.txt
+EOF
