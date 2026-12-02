@@ -6,6 +6,20 @@ All notable changes to this project are documented here. Format follows
 ## [Unreleased] — 0.1.0 MVP
 
 ### Added
+- Registration tools (off unless `MCPSP_REGISTRATION_ENABLED=true`): `registration_find_guest`,
+  `registration_invite_guest`, `registration_onboard_learner`, `registration_grant_site_access`,
+  `registration_revoke_site_access`. Guests only, read access only, managed sites only,
+  idempotent. Callers need the `Registration.Manage` app role. Writes go through a separate
+  Entra app with certificate auth. `mcp-sharepoint check-registration` tests it read-only.
+- Entra scripts: `register-write-app.ps1` (write app, Guest Inviter role, per-site full control),
+  `configure-tenant.ps1` (guest and sharing settings, security defaults; plan/confirm/verify),
+  `register-app.ps1 -AppId` adopts a portal-created app, adds roles and removes extra permissions.
+  See docs/REGISTRATION.md.
+
+### Fixed
+- `scripts/update-snapshots` had no effect: the test isolation fixture cleared its flag.
+
+### Added (earlier in this release)
 - Guest onboarding worker (`mcp-sharepoint onboard run`): polls Shopify for customers with a
   verified email and mobile, invites them as Entra guests and adds them to the CourseCatalog
   Visitors group; stateless and idempotent (Shopify tags record outcomes). Runs as a scheduled

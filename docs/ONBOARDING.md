@@ -14,8 +14,9 @@ Cloud Scheduler (every 15 min)
 ```
 
 It is a rules-based job, not an AI agent: the same input always gives the same result, and
-every decision is logged. It is separate from the MCP server: it has its own Entra app, its own
-service accounts and its own secrets, and the MCP server app stays read-only.
+every decision is logged. It runs separately from the MCP server (own job, own service accounts)
+but uses the same **registration (write) app** as the server's `registration_*` tools. See
+[REGISTRATION.md](REGISTRATION.md). The MCP server's own app stays read-only.
 
 ## How it stays safe to re-run
 
@@ -57,37 +58,11 @@ Logs carry the Shopify customer id and the Entra guest id, never email addresses
 
 ## One-time setup
 
-### 1. Entra tenant settings (admin centre)
+### 1-3. Tenant settings and the write app
 
-- **External Identities → External collaboration settings**
-  - Guest invite restrictions: allow admins and users in the *Guest Inviter* role (or more). If it
-    is set to "no one", app invitations are blocked too.
-  - Collaboration restrictions: allow invitations to any domain, or keep a deny list.
-  - Enable **email one-time passcode** for guests (learners without a Microsoft account sign in
-    with a code sent to their email).
-- **MFA (Entra ID Free):** keep **security defaults** on. Everyone must register Microsoft
-  Authenticator, and MFA is prompted when Microsoft judges it necessary, not on every sign-in.
-  **Test with one real guest** that the MFA registration prompt appears as you expect before go-live.
-
-### 2. SharePoint
-
-- SharePoint admin centre → **Policies → Sharing**: external sharing at least *Existing guests*.
-- CourseCatalog site → **Sharing**: *Existing guests only* (guests are added by the worker; nobody
-  can share the site with new outsiders ad hoc).
-
-### 3. Onboarding app registration
-
-```powershell
-.\scripts\entra\register-onboarding-app.ps1 -TenantId anikatech.onmicrosoft.com `
-    -CatalogSiteUrl https://anikatech.sharepoint.com/sites/CourseCatalog
-```
-
-Creates "AnikaTech Guest Onboarding" with **User.Invite.All**, **User.Read.All** (Graph) and
-**Sites.Selected** (SharePoint) + `fullcontrol` on CourseCatalog only, and a certificate. The
-private key is written once to `scripts/entra/onboarding-cert.pem` (git-ignored).
-
-Why full control on that one site: adding people to a SharePoint group needs the *Manage
-permissions* right, which only full control includes. Graph cannot change SharePoint group membership.
+Done once for registration as a whole: run `configure-tenant.ps1` and `register-write-app.ps1`
+as described in [REGISTRATION.md](REGISTRATION.md#setup-in-order). **Test with one real guest**
+that the MFA registration prompt appears as you expect before go-live.
 
 ### 4. Shopify app
 
@@ -104,12 +79,12 @@ each run. Rotate the secret in the Dev Dashboard, then `onboarding-setup.sh --ro
 
 ### 5. Google Cloud
 
-Fill in the `ONBOARD_*` block of `scripts/gcp/config.env`, then:
+Fill in the `REGISTRATION_*` and `ONBOARD_*` blocks of `scripts/gcp/config.env`. Run
+`scripts/gcp/setup.sh`, which stores the write app's certificate, and then:
 
 ```bash
-scripts/gcp/onboarding-setup.sh scripts/entra/onboarding-cert.pem   # secrets + service accounts
-rm scripts/entra/onboarding-cert.pem
-scripts/gcp/onboarding-deploy.sh --run-now                          # job + 15-minute schedule
+scripts/gcp/onboarding-setup.sh            # Shopify secret + service accounts
+scripts/gcp/onboarding-deploy.sh --run-now # job + 15-minute schedule
 ```
 
 It starts with `ONBOARD_DRY_RUN=true`: the job reports who *would* be onboarded and changes

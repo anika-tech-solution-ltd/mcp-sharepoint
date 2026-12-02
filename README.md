@@ -114,6 +114,7 @@ automation apps) are accepted. See [docs/ENTRA_SETUP.md](docs/ENTRA_SETUP.md).
 | `sharepoint_list_lists` | ✅ MVP |
 | `sharepoint_list_items` | ✅ MVP (filter, order, column selection, pagination) |
 | `sharepoint_get_item` | ✅ MVP |
+| `registration_*` (5 tools: find, invite, onboard, grant, revoke; opt-in) | ✅ see [docs/REGISTRATION.md](docs/REGISTRATION.md) |
 | everything else listed above | planned |
 
 ### Roadmap
@@ -177,6 +178,7 @@ claude mcp add --transport http sharepoint https://<your-service>/mcp \
 | Regression pack | `.\scripts\regression.ps1` — see [docs/TESTING.md](docs/TESTING.md) |
 | Add a tool | [docs/ADDING_A_TOOL.md](docs/ADDING_A_TOOL.md) |
 | Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Guest registration tools, write app, tenant settings | [docs/REGISTRATION.md](docs/REGISTRATION.md) |
 | Guest onboarding (Shopify → Entra) | [docs/ONBOARDING.md](docs/ONBOARDING.md) |
 
 ## Security considerations

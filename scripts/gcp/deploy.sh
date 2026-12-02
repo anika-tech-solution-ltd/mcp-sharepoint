@@ -24,10 +24,20 @@ env_vars() {
     "@MCPSP_ALLOWED_ORIGINS=${ALLOWED_ORIGINS}" \
     "@MCPSP_ALLOWED_HOSTS=${hosts}" \
     "@MCPSP_PUBLIC_BASE_URL=${public_url}" \
-    "@MCPSP_ENABLE_CONSOLE=${ENABLE_CONSOLE}"
+    "@MCPSP_ENABLE_CONSOLE=${ENABLE_CONSOLE}" \
+    "@MCPSP_REGISTRATION_ENABLED=${REGISTRATION_ENABLED:-false}" \
+    "@MCPSP_REGISTRATION_CLIENT_ID=${REGISTRATION_CLIENT_ID:-}" \
+    "@MCPSP_REGISTRATION_CATALOG_SITE_URL=${REGISTRATION_CATALOG_SITE_URL:-}" \
+    "@MCPSP_REGISTRATION_SITES=${REGISTRATION_SITES:-}" \
+    "@MCPSP_REGISTRATION_BLOCKED_EMAIL_DOMAINS=${REGISTRATION_BLOCKED_EMAIL_DOMAINS:-}"
 }
 
-echo "==> Deploying ${SERVICE_NAME} to ${REGION} (project ${PROJECT_ID})"
+SECRETS="MCPSP_GRAPH_CLIENT_ID=${SECRET_CLIENT_ID}:latest,MCPSP_GRAPH_CLIENT_SECRET=${SECRET_CLIENT_SECRET}:latest"
+if [ "${REGISTRATION_ENABLED:-false}" = "true" ]; then
+  SECRETS+=",MCPSP_REGISTRATION_CLIENT_CERTIFICATE_PEM=${REGISTRATION_SECRET_CERTIFICATE}:latest"
+fi
+
+echo "==> Deploying ${SERVICE_NAME} to ${REGION} (project ${PROJECT_ID}, registration tools: ${REGISTRATION_ENABLED:-false})"
 # --allow-unauthenticated: Cloud Run IAM only understands Google identities, and MCP clients
 # present Entra ID tokens. Access is enforced in the app (Entra token + email domain + origin).
 gcloud run deploy "$SERVICE_NAME" \
@@ -40,7 +50,7 @@ gcloud run deploy "$SERVICE_NAME" \
   --cpu 1 --memory 512Mi --concurrency 40 --timeout 300 \
   --min-instances "$MIN_INSTANCES" --max-instances "$MAX_INSTANCES" \
   --set-env-vars "$(env_vars "${PUBLIC_BASE_URL}" "")" \
-  --set-secrets "MCPSP_GRAPH_CLIENT_ID=${SECRET_CLIENT_ID}:latest,MCPSP_GRAPH_CLIENT_SECRET=${SECRET_CLIENT_SECRET}:latest" \
+  --set-secrets "$SECRETS" \
   --quiet
 
 RUN_URL="$(gcloud run services describe "$SERVICE_NAME" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"

@@ -1,5 +1,8 @@
 # Microsoft Entra ID setup
 
+> Registration (write) tools use a **second** app and tenant settings: see
+> [REGISTRATION.md](REGISTRATION.md). This page covers the server's own (read) app.
+
 One app registration does two jobs:
 
 | Job | How |
@@ -21,7 +24,9 @@ app by its unique tag `anikatech-mcp-sharepoint-server` and only adds what is mi
     -AllowedGroupId <entra-group-object-id>                 # restrict who can sign in (optional, P1)
 ```
 
-It shows the plan and asks before changing anything. Outputs: the client id, `api://<client-id>`
+It shows the plan and asks before changing anything. For an app created in the portal, pass
+`-AppId <client-id>` once: the script adopts it (adds its tag and whatever is missing) and removes
+Graph application permissions other than the chosen one, e.g. a leftover `Sites.FullControl.All`. Outputs: the client id, `api://<client-id>`
 audience and scope, a `config.env` snippet, and (on first run or with `-NewSecret`) a client
 secret **copied to the clipboard only** — paste it into `scripts/gcp/setup.sh`.
 Use `-GraphPermission Sites.Read.All` instead of per-site grants if you want tenant-wide read.

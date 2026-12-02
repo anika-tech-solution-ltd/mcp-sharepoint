@@ -4,18 +4,16 @@
 #   1. enables Cloud Run, Cloud Scheduler and Secret Manager
 #   2. creates a runtime service account (reads two secrets, nothing else) and a scheduler
 #      service account (may only start this one job)
-#   3. stores the Shopify client secret (typed, hidden) and the Entra certificate PEM (from the
-#      file written by scripts/entra/register-onboarding-app.ps1) in Secret Manager
+#   3. stores the Shopify client secret (typed, hidden) in Secret Manager
+#   4. lets the job read the registration (write) app's certificate, stored by scripts/gcp/setup.sh
 #
-# Usage: scripts/gcp/onboarding-setup.sh [path/to/onboarding-cert.pem] [--rotate]
+# Usage: scripts/gcp/onboarding-setup.sh [--rotate]
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$HERE/config.env" ] || { echo "Create scripts/gcp/config.env from config.env.example first" >&2; exit 1; }
 # shellcheck disable=SC1091
 source "$HERE/config.env"
-PEM="${1:-$HERE/../entra/onboarding-cert.pem}"
-ROTATE="${2:-}"
-[ "${1:-}" = "--rotate" ] && { ROTATE="--rotate"; PEM="$HERE/../entra/onboarding-cert.pem"; }
+ROTATE="${1:-}"
 RUNTIME_SA="${ONBOARD_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 
 gcloud config set project "$PROJECT_ID" >/dev/null
@@ -49,16 +47,11 @@ if ensure_secret "$ONBOARD_SECRET_SHOPIFY_CLIENT_SECRET"; then
   unset value
   echo "    stored Shopify client secret"
 fi
-if ensure_secret "$ONBOARD_SECRET_CERTIFICATE"; then
-  [ -f "$PEM" ] || { echo "certificate file not found: $PEM (run register-onboarding-app.ps1)" >&2; exit 1; }
-  grep -q "BEGIN PRIVATE KEY" "$PEM" && grep -q "BEGIN CERTIFICATE" "$PEM" \
-    || { echo "$PEM must contain the private key and the certificate" >&2; exit 1; }
-  gcloud secrets versions add "$ONBOARD_SECRET_CERTIFICATE" --data-file="$PEM" >/dev/null
-  echo "    stored certificate. Now delete $PEM"
-fi
+gcloud secrets describe "$REGISTRATION_SECRET_CERTIFICATE" >/dev/null 2>&1 \
+  || { echo "secret $REGISTRATION_SECRET_CERTIFICATE missing: run scripts/gcp/setup.sh with REGISTRATION_ENABLED=true first" >&2; exit 1; }
 
 echo "==> Runtime account may read only these two secrets"
-for s in "$ONBOARD_SECRET_SHOPIFY_CLIENT_SECRET" "$ONBOARD_SECRET_CERTIFICATE"; do
+for s in "$ONBOARD_SECRET_SHOPIFY_CLIENT_SECRET" "$REGISTRATION_SECRET_CERTIFICATE"; do
   gcloud secrets add-iam-policy-binding "$s" \
     --member="serviceAccount:${RUNTIME_SA}" --role=roles/secretmanager.secretAccessor >/dev/null
 done
