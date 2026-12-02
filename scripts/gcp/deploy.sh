@@ -29,15 +29,16 @@ env_vars() {
     "@MCPSP_REGISTRATION_CLIENT_ID=${REGISTRATION_CLIENT_ID:-}" \
     "@MCPSP_REGISTRATION_CATALOG_SITE_URL=${REGISTRATION_CATALOG_SITE_URL:-}" \
     "@MCPSP_REGISTRATION_SITES=${REGISTRATION_SITES:-}" \
-    "@MCPSP_REGISTRATION_BLOCKED_EMAIL_DOMAINS=${REGISTRATION_BLOCKED_EMAIL_DOMAINS:-}"
+    "@MCPSP_REGISTRATION_BLOCKED_EMAIL_DOMAINS=${REGISTRATION_BLOCKED_EMAIL_DOMAINS:-}"     "@MCPSP_LIST_WRITE_ENABLED=${LIST_WRITE_ENABLED:-false}"     "@MCPSP_LIST_WRITE_SITES=${LIST_WRITE_SITES:-}"
 }
 
 SECRETS="MCPSP_GRAPH_CLIENT_ID=${SECRET_CLIENT_ID}:latest,MCPSP_GRAPH_CLIENT_SECRET=${SECRET_CLIENT_SECRET}:latest"
-if [ "${REGISTRATION_ENABLED:-false}" = "true" ]; then
+# The write app's certificate is needed by the registration tools and by the list write tools.
+if [ "${REGISTRATION_ENABLED:-false}" = "true" ] || [ "${LIST_WRITE_ENABLED:-false}" = "true" ]; then
   SECRETS+=",MCPSP_REGISTRATION_CLIENT_CERTIFICATE_PEM=${REGISTRATION_SECRET_CERTIFICATE}:latest"
 fi
 
-echo "==> Deploying ${SERVICE_NAME} to ${REGION} (project ${PROJECT_ID}, registration tools: ${REGISTRATION_ENABLED:-false})"
+echo "==> Deploying ${SERVICE_NAME} to ${REGION} (project ${PROJECT_ID}, registration tools: ${REGISTRATION_ENABLED:-false}, list writes: ${LIST_WRITE_ENABLED:-false})"
 # --allow-unauthenticated: Cloud Run IAM only understands Google identities, and MCP clients
 # present Entra ID tokens. Access is enforced in the app (Entra token + email domain + origin).
 gcloud run deploy "$SERVICE_NAME" \

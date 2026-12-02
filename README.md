@@ -19,6 +19,10 @@ SharePoint is one of the most widely deployed enterprise content platforms in th
 
 ## What it exposes
 
+**Available now** (full reference: [docs/TOOLS.md](docs/TOOLS.md)): the five read tools below, the
+list write tools `sharepoint_create_item` / `_update_item` / `_delete_item` (role `Lists.Write`,
+configured sites only) and the `registration_*` guest tools (role `Registration.Manage`).
+
 Planned MCP tools, grouped by capability:
 
 **Discovery and query**

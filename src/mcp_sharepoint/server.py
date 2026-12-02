@@ -33,7 +33,8 @@ from .config import AuthMode, Settings
 from .registration import RegistrationService, build_registration_service
 from .security import AllowlistMiddleware, EntraTokenVerifier
 from .services import SharePointService, build_service
-from .tools import register_registration_tools, register_sharepoint_tools
+from .services.list_write import ListWriteService, build_list_write_service
+from .tools import register_list_write_tools, register_registration_tools, register_sharepoint_tools
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,8 @@ INSTRUCTIONS = """\
 Tools for reading Microsoft SharePoint Online through Microsoft Graph.
 Typical flow: sharepoint_list_sites -> sharepoint_list_lists(site) -> sharepoint_list_items(site, list)
 -> sharepoint_get_item(site, list, item_id). Sites can be referenced by URL, Graph site id or 'root'.
-Results are paginated: pass next_page_token back as page_token. The sharepoint_* tools are read-only.
+Results are paginated: pass next_page_token back as page_token. The sharepoint_list_*/get_* tools
+are read-only.
 """
 
 REGISTRATION_INSTRUCTIONS = """
@@ -51,6 +53,12 @@ Guest registration (registration_* tools, need the registration role): registrat
 invites a learner and gives read access to the course catalog site in one call. Use
 registration_find_guest to check status, registration_grant_site_access / registration_revoke_site_access
 for other managed sites. All are idempotent. Only external guests are managed, never staff accounts.
+"""
+
+LIST_WRITE_INSTRUCTIONS = """
+List writes (sharepoint_create_item / sharepoint_update_item / sharepoint_delete_item, need the list
+write role) work only on the writable sites named in their descriptions. Read a list first with
+sharepoint_list_items to learn its column internal names. Creating is not idempotent.
 """
 
 
@@ -65,6 +73,7 @@ def create_mcp_server(
     *,
     token_verifier: TokenVerifier | None = None,
     registration: RegistrationService | None = None,
+    list_writer: ListWriteService | None = None,
 ) -> MCPServer:
     auth: AuthSettings | None = None
     if settings.auth_mode is AuthMode.ENTRA:
@@ -84,7 +93,9 @@ def create_mcp_server(
     mcp = MCPServer(
         name="mcp-sharepoint",
         title="SharePoint Online",
-        instructions=INSTRUCTIONS + (REGISTRATION_INSTRUCTIONS if settings.registration_enabled else ""),
+        instructions=INSTRUCTIONS
+        + (REGISTRATION_INSTRUCTIONS if settings.registration_enabled else "")
+        + (LIST_WRITE_INSTRUCTIONS if settings.list_write_enabled else ""),
         version=__version__,
         token_verifier=token_verifier,
         auth=auth,
@@ -96,6 +107,13 @@ def create_mcp_server(
             mcp,
             registration or build_registration_service(settings),
             role=settings.registration_role,
+            require_role=settings.auth_mode is AuthMode.ENTRA,
+        )
+    if settings.list_write_enabled:
+        register_list_write_tools(
+            mcp,
+            list_writer or build_list_write_service(settings),
+            role=settings.list_write_role,
             require_role=settings.auth_mode is AuthMode.ENTRA,
         )
     return mcp
@@ -148,12 +166,21 @@ def create_app(
     service: SharePointService | None = None,
     token_verifier: TokenVerifier | None = None,
     registration: RegistrationService | None = None,
+    list_writer: ListWriteService | None = None,
 ) -> ASGIApp:
     settings = settings or Settings()
     service = service or build_service(settings)
     if settings.registration_enabled and registration is None:
         registration = build_registration_service(settings)
-    mcp = create_mcp_server(settings, service, token_verifier=token_verifier, registration=registration)
+    if settings.list_write_enabled and list_writer is None:
+        list_writer = build_list_write_service(settings)
+    mcp = create_mcp_server(
+        settings,
+        service,
+        token_verifier=token_verifier,
+        registration=registration,
+        list_writer=list_writer,
+    )
     mcp_app = mcp.streamable_http_app(
         streamable_http_path=settings.mcp_path,
         stateless_http=True,  # horizontally scalable on Cloud Run; no sticky sessions
@@ -201,6 +228,8 @@ def create_app(
             await service.aclose()
             if registration is not None:
                 await registration.aclose()
+            if list_writer is not None:
+                await list_writer.aclose()
 
     app = Starlette(routes=routes, lifespan=lifespan)
     return AllowlistMiddleware(

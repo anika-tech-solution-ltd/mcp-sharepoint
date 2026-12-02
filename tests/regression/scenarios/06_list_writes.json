@@ -1,0 +1,62 @@
+[
+  {
+    "name": "create a registration row on the default writable site",
+    "tool": "sharepoint_create_item",
+    "args": {
+      "list": "Registrations",
+      "fields": {"Title": "Asha Patel", "Email": "asha.patel@example.com", "Status": "Registered", "Paid": false}
+    },
+    "expect": {"equals": {"fields.Email": "asha.patel@example.com", "fields.Status": "Registered", "fields.Paid": false}},
+    "save": {"item_id": "id"}
+  },
+  {
+    "name": "update changes only the given columns",
+    "tool": "sharepoint_update_item",
+    "args": {
+      "site_url": "https://contoso.sharepoint.com/sites/academy/",
+      "list": "registrations",
+      "item_id": "{item_id}",
+      "fields": {"Status": "Onboarded", "Courses": ["Python101"], "Courses@odata.type": "Collection(Edm.String)"}
+    },
+    "expect": {
+      "equals": {"id": "{item_id}", "fields.Status": "Onboarded", "fields.Email": "asha.patel@example.com"},
+      "contains": {"fields.Courses.*": "Python101"}
+    }
+  },
+  {
+    "name": "nested objects are refused",
+    "tool": "sharepoint_update_item",
+    "args": {"list": "Registrations", "item_id": "{item_id}", "fields": {"Status": {"value": "x"}}},
+    "expect": {"is_error": true, "error_code": "invalidInput"}
+  },
+  {
+    "name": "sites outside the writable list are refused, even managed registration sites",
+    "tool": "sharepoint_create_item",
+    "args": {"site_url": "https://contoso.sharepoint.com/sites/CourseCatalog", "list": "Registrations", "fields": {"Title": "x"}},
+    "expect": {"is_error": true, "error_code": "invalidInput"}
+  },
+  {
+    "name": "unknown list is not found",
+    "tool": "sharepoint_create_item",
+    "args": {"list": "NoSuchList", "fields": {"Title": "x"}},
+    "expect": {"is_error": true, "error_code": "itemNotFound"}
+  },
+  {
+    "name": "delete the row",
+    "tool": "sharepoint_delete_item",
+    "args": {"list": "Registrations", "item_id": "{item_id}"},
+    "expect": {"equals": {"deleted": true, "site_url": "https://contoso.sharepoint.com/sites/Academy"}}
+  },
+  {
+    "name": "deleting again reports deleted=false (idempotent)",
+    "tool": "sharepoint_delete_item",
+    "args": {"list": "Registrations", "item_id": "{item_id}"},
+    "expect": {"equals": {"deleted": false}}
+  },
+  {
+    "name": "updating a deleted row is not found",
+    "tool": "sharepoint_update_item",
+    "args": {"list": "Registrations", "item_id": "{item_id}", "fields": {"Status": "x"}},
+    "expect": {"is_error": true, "error_code": "itemNotFound"}
+  }
+]

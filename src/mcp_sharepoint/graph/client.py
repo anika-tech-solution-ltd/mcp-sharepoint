@@ -82,12 +82,29 @@ class GraphClient:
         json: dict[str, Any] | None,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        idempotent: bool = True,
     ) -> dict[str, Any]:
-        """POST to a path relative to ``base_url`` (absolute URLs are not accepted for writes)."""
+        """POST to a path relative to ``base_url`` (absolute URLs are not accepted for writes).
+
+        ``idempotent=False`` (e.g. creating a list item) retries only when the request certainly
+        was not processed (429, or a failure to connect), so a retry can never create a duplicate.
+        """
+        return await self._request(
+            "POST", self._write_url(path), params=params, headers=headers, json=json, idempotent=idempotent
+        )
+
+    async def patch(
+        self, path: str, *, json: dict[str, Any], headers: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        return await self._request("PATCH", self._write_url(path), params=None, headers=headers, json=json)
+
+    async def delete(self, path: str, *, headers: dict[str, str] | None = None) -> dict[str, Any]:
+        return await self._request("DELETE", self._write_url(path), params=None, headers=headers)
+
+    def _write_url(self, path: str) -> str:
         if path.startswith(("http://", "https://")):
-            raise InvalidInputError("POST only accepts paths relative to the configured endpoint.")
-        url = f"{self.base_url}/{path.lstrip('/')}"
-        return await self._request("POST", url, params=params, headers=headers, json=json)
+            raise InvalidInputError("Writes only accept paths relative to the configured endpoint.")
+        return f"{self.base_url}/{path.lstrip('/')}"
 
     async def _request(
         self,
@@ -97,8 +114,10 @@ class GraphClient:
         params: dict[str, Any] | None,
         headers: dict[str, str] | None,
         json: dict[str, Any] | None = None,
+        idempotent: bool = True,
     ) -> dict[str, Any]:
         attempt = 0
+        retryable_status = RETRYABLE_STATUS if idempotent else frozenset({429})
         while True:
             token = await self._tokens.get_token()
             request_headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
@@ -109,13 +128,14 @@ class GraphClient:
                     method, url, params=params, headers=request_headers, json=json
                 )
             except httpx.TransportError as exc:
-                if attempt < self._max_retries:
+                safe = idempotent or isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout)
+                if safe and attempt < self._max_retries:
                     attempt += 1
                     await anyio.sleep(self._backoff(attempt))
                     continue
                 raise GraphError(f"Network error calling Microsoft Graph: {exc.__class__.__name__}") from exc
 
-            if response.status_code in RETRYABLE_STATUS and attempt < self._max_retries:
+            if response.status_code in retryable_status and attempt < self._max_retries:
                 attempt += 1
                 delay = self._retry_after(response) or self._backoff(attempt)
                 logger.warning(

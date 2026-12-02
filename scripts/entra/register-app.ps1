@@ -22,8 +22,9 @@
       5. Optional: restrict sign-in to one Entra group (assignment required)
       6. Optional: Sites.Selected read grants on specific sites
       7. Optional: client secret - copied to the clipboard, never printed or saved
-      8. App role Registration.Manage (users and apps) for the write tools, optionally assigned
-         to named staff users (-RegistrationUsers)
+      8. App roles Registration.Manage (registration tools) and Lists.Write (list item write tools),
+         for users and apps, optionally assigned to named staff users (-RegistrationUsers,
+         -ListWriteUsers)
       9. Removes Graph APPLICATION permissions other than -GraphPermission (e.g. a leftover
          Sites.FullControl.All); writes use the separate registration app (register-write-app.ps1)
 
@@ -53,6 +54,10 @@
     Sign-in names of staff who may use the registration (write) tools; they get the
     Registration.Manage app role. Assigning roles to individual users works on Entra ID Free.
 
+.PARAMETER ListWriteUsers
+    Sign-in names of staff who may use the list write tools (create/update/delete list items);
+    they get the Lists.Write app role.
+
 .PARAMETER KeepExtraPermissions
     Do not remove Graph application permissions other than -GraphPermission.
 
@@ -76,6 +81,7 @@ param(
     [string]$AllowedGroupId = "",
     [string]$AppId = "",
     [string[]]$RegistrationUsers = @(),
+    [string[]]$ListWriteUsers = @(),
     [switch]$KeepExtraPermissions,
     [switch]$NewSecret,
     [ValidateRange(1, 24)][int]$SecretLifetimeMonths = 6,
@@ -88,6 +94,7 @@ $AppTag = "anikatech-mcp-sharepoint-server"   # unique marker used to find this 
 $ScopeValue = "access_as_user"
 $AppRoleValue = "MCP.Access"
 $RegistrationRoleValue = "Registration.Manage"
+$ListWriteRoleValue = "Lists.Write"
 $GraphAppId = "00000003-0000-0000-c000-000000000000"
 $DefaultAccessRoleId = "00000000-0000-0000-0000-000000000000"
 $OutFile = Join-Path $PSScriptRoot "registration.json"
@@ -121,7 +128,7 @@ Write-Step "Connecting to Microsoft Graph (tenant $TenantId)"
 Import-Module Microsoft.Graph.Authentication -MinimumVersion 2.0.0
 $scopes = @("Application.ReadWrite.All", "AppRoleAssignment.ReadWrite.All", "DelegatedPermissionGrant.ReadWrite.All")
 if ($Sites.Count -gt 0) { $scopes += "Sites.FullControl.All" }
-if ($RegistrationUsers.Count -gt 0) { $scopes += "User.Read.All" }
+if ($RegistrationUsers.Count -gt 0 -or $ListWriteUsers.Count -gt 0) { $scopes += "User.Read.All" }
 Connect-MgGraph -TenantId $TenantId -Scopes $scopes -NoWelcome
 $ctx = Get-MgContext
 $tenantGuid = $ctx.TenantId
@@ -153,9 +160,10 @@ Write-Host ""
 Write-Host "Plan:" -ForegroundColor Yellow
 Write-Host "  App            : $(if ($isNew) { "$DisplayName  (CREATE)" } elseif ($adopt) { "$($existing[0].displayName)  (ADOPT ${AppId}: add tag + missing settings)" } else { "$($existing[0].displayName)  (UPDATE existing $($existing[0].appId))" })"
 Write-Host "  Graph access   : $GraphPermission (application permission, admin consent)"
-Write-Host "  Exposed API    : api://<client-id>/$ScopeValue  + app roles $AppRoleValue, $RegistrationRoleValue"
+Write-Host "  Exposed API    : api://<client-id>/$ScopeValue  + app roles $AppRoleValue, $RegistrationRoleValue, $ListWriteRoleValue"
 Write-Host "  Remove perms   : $(if ($extraGraphRoles) { ($extraGraphRoles.value -join ', ') + ' (application, incl. admin consent)' } else { 'none' })"
-Write-Host "  Write-tool users: $(if ($RegistrationUsers) { $RegistrationUsers -join ', ' } else { 'none assigned now' })"
+Write-Host "  Registration   : $(if ($RegistrationUsers) { $RegistrationUsers -join ', ' } else { 'no users assigned now' })"
+Write-Host "  List writers   : $(if ($ListWriteUsers) { $ListWriteUsers -join ', ' } else { 'no users assigned now' })"
 Write-Host "  Restrict users : $(if ($AllowedGroupId) { "group $AllowedGroupId (assignment required)" } else { 'no (email-domain allowlist in the server still applies)' })"
 Write-Host "  Site grants    : $(if ($Sites.Count) { $Sites -join ', ' } else { 'none' })"
 Write-Host "  Client secret  : $(if ($isNew -or $NewSecret) { "new, valid $SecretLifetimeMonths months (copied to clipboard)" } else { 'unchanged' })"
@@ -187,6 +195,14 @@ $RegistrationRole = @{
     allowedMemberTypes = @("User", "Application")
     isEnabled          = $true
 }
+$ListWriteRole = @{
+    id                 = [guid]::NewGuid().ToString()
+    value              = $ListWriteRoleValue
+    displayName        = "List Writer"
+    description        = "Allows use of the MCP server's list write tools: create, update and delete items in the lists of the writable sites."
+    allowedMemberTypes = @("User", "Application")
+    isEnabled          = $true
+}
 $AccessScope = @{
     id                      = [guid]::NewGuid().ToString()
     value                   = $ScopeValue
@@ -211,7 +227,7 @@ if ($isNew) {
             requestedAccessTokenVersion = 2
             oauth2PermissionScopes      = @($AccessScope)
         }
-        appRoles               = @($McpAccessRole, $RegistrationRole)
+        appRoles               = @($McpAccessRole, $RegistrationRole, $ListWriteRole)
         requiredResourceAccess = @(@{
                 resourceAppId  = $GraphAppId
                 resourceAccess = @(@{ id = $graphRole.id; type = "Role" })
@@ -231,7 +247,7 @@ if ($isNew) {
         $patch.api = @{ requestedAccessTokenVersion = 2; oauth2PermissionScopes = $newScopes }
     }
     $rolesNow = @($app.appRoles | Where-Object { $_ })
-    $missingRoles = @(@($McpAccessRole, $RegistrationRole) | Where-Object { $r = $_; -not ($rolesNow | Where-Object { $_.value -eq $r.value }) })
+    $missingRoles = @(@($McpAccessRole, $RegistrationRole, $ListWriteRole) | Where-Object { $r = $_; -not ($rolesNow | Where-Object { $_.value -eq $r.value }) })
     if ($missingRoles) { $patch.appRoles = $rolesNow + $missingRoles }
     if (-not $app.isFallbackPublicClient) { $patch.isFallbackPublicClient = $true }
     if ($patch.Count) {
@@ -325,19 +341,22 @@ if ($extraGraphRoles -or $extraGrants) {
 }
 
 # ---------------------------------------------------------------------------------------------
-if ($RegistrationUsers.Count -gt 0) {
-    Write-Step "Assigning $RegistrationRoleValue to staff users"
+$RoleUsers = [ordered]@{ $RegistrationRoleValue = $RegistrationUsers; $ListWriteRoleValue = $ListWriteUsers }
+foreach ($roleValue in $RoleUsers.Keys) {
+    $users = @($RoleUsers[$roleValue] | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if (-not $users) { continue }
+    Write-Step "Assigning $roleValue to staff users"
     $app = Invoke-Graph -Uri "applications/$($app.id)"
-    $regRoleId = ($app.appRoles | Where-Object { $_.value -eq $RegistrationRoleValue }).id
+    $roleId = ($app.appRoles | Where-Object { $_.value -eq $roleValue }).id
     $assignedTo = @((Invoke-Graph -Uri "servicePrincipals/$($sp.id)/appRoleAssignedTo").value)
-    foreach ($upn in $RegistrationUsers) {
+    foreach ($upn in $users) {
         $user = Invoke-Graph -Uri "users/$([Uri]::EscapeDataString($upn))?`$select=id,userType"
         if ($user.userType -ne "Member") { Write-Host "    skipped $upn (not a member account)" -ForegroundColor Yellow; continue }
-        if ($assignedTo | Where-Object { $_.principalId -eq $user.id -and $_.appRoleId -eq $regRoleId }) {
+        if ($assignedTo | Where-Object { $_.principalId -eq $user.id -and $_.appRoleId -eq $roleId }) {
             Write-Skip "$upn already assigned"; continue
         }
         Invoke-Graph -Method POST -Uri "users/$($user.id)/appRoleAssignments" -Body @{
-            principalId = $user.id; resourceId = $sp.id; appRoleId = $regRoleId
+            principalId = $user.id; resourceId = $sp.id; appRoleId = $roleId
         } | Out-Null
         Write-Done "$upn assigned"
     }
@@ -411,6 +430,7 @@ $summary = [ordered]@{
     scope              = "$appIdUri/$ScopeValue"
     appRole            = $AppRoleValue
     registrationRole   = $RegistrationRoleValue
+    listWriteRole      = $ListWriteRoleValue
     graphPermission    = $GraphPermission
     secret             = $secretInfo
     updated            = (Get-Date).ToString("o")

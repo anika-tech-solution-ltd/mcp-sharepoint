@@ -188,6 +188,80 @@ def check_registration(
     typer.secho("Registration app OK (invitations are not tested: they would send an email).", fg="green")
 
 
+@app.command("check-list-write")
+def check_list_write(
+    list_name: str = typer.Option(
+        "", "--list", help="Create and then delete a test item in this list (proves write access)."
+    ),
+    title: str = typer.Option("MCP write check", help="Title of the test item."),
+) -> None:
+    """Check the write app on each list-write site: site reachable, lists visible, optional write test."""
+    from datetime import UTC, datetime
+
+    import anyio
+
+    from .services.list_write import build_list_write_service
+
+    settings = _load()
+    if not settings.list_write_enabled:
+        typer.secho("Set MCPSP_LIST_WRITE_ENABLED=true and MCPSP_LIST_WRITE_SITES", fg="red", err=True)
+        raise typer.Exit(code=2)
+
+    async def _run() -> int:
+        service = build_list_write_service(settings)
+        failed = 0
+        try:
+            for site in service.sites:
+                try:
+                    names = await service.store.list_names(site)  # type: ignore[attr-defined]
+                    if not names:
+                        # Graph answers an app without a site grant with an empty collection, not 403.
+                        failed += 1
+                        typer.secho(
+                            f"FAIL  {site}: no lists visible - the write app has no grant on this site yet "
+                            "(register-write-app.ps1 -ListSiteUrls), or the site has no lists",
+                            fg="red",
+                        )
+                        continue
+                    typer.secho(f"PASS  {site}: {len(names)} list(s): {', '.join(names)}", fg="green")
+                except Exception as exc:
+                    failed += 1
+                    typer.secho(f"FAIL  {site}: {exc}", fg="red")
+                    continue
+                if not list_name:
+                    continue
+                stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+                try:
+                    item = await service.create_item(site, list_name, {"Title": f"{title} {stamp}"})
+                    typer.secho(f"PASS  {site}: created item {item.id} in '{list_name}'", fg="green")
+                except Exception as exc:
+                    failed += 1
+                    typer.secho(f"FAIL  {site}: create in '{list_name}': {exc}", fg="red")
+                    continue
+                try:
+                    gone = await service.delete_item(site, list_name, item.id)
+                    if gone.deleted:
+                        typer.secho(f"PASS  {site}: deleted test item {item.id}", fg="green")
+                    else:
+                        typer.secho(f"WARN  {site}: item {item.id} was already gone", fg="yellow")
+                except Exception as exc:
+                    failed += 1
+                    typer.secho(
+                        f"FAIL  {site}: delete item {item.id} in '{list_name}' (remove it by hand): {exc}",
+                        fg="red",
+                    )
+        finally:
+            await service.aclose()
+        return failed
+
+    if anyio.run(_run):
+        raise typer.Exit(code=1)
+    typer.secho(
+        "List write app OK" + ("" if list_name else " (no write test: pass --list <title> to create+delete)"),
+        fg="green",
+    )
+
+
 @app.command()
 def version() -> None:
     typer.echo(__version__)

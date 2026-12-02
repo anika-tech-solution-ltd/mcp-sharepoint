@@ -95,6 +95,13 @@ class Settings(BaseSettings):
     registration_send_invitation_email: bool = True
     registration_role: str = "Registration.Manage"  # app role callers need for these tools
     registration_blocked_email_domains: CsvList = Field(default_factory=list)  # never invited
+
+    # List write tools: create/update/delete items in the lists of specific sites. Off by default.
+    # Use the same write app (MCPSP_REGISTRATION_CLIENT_ID + certificate), which needs a Sites.Selected
+    # "write" grant on each of these sites (register-write-app.ps1 -ListSiteUrls).
+    list_write_enabled: bool = False
+    list_write_sites: CsvList = Field(default_factory=list)
+    list_write_role: str = "Lists.Write"  # app role callers need for these tools
     max_page_size: int = Field(default=200, ge=1, le=999)
 
     @field_validator(
@@ -105,6 +112,7 @@ class Settings(BaseSettings):
         "allowed_hosts",
         "registration_sites",
         "registration_blocked_email_domains",
+        "list_write_sites",
         mode="before",
     )
     @classmethod
@@ -191,6 +199,29 @@ class Settings(BaseSettings):
                 if self.registration_client_id and self.registration_client_id == self.graph_client_id:
                     problems.append("the registration (write) app must not be the read app")
 
+        if self.list_write_enabled:
+            if not self.list_write_sites:
+                problems.append("MCPSP_LIST_WRITE_SITES is required when list writes are enabled")
+            for site in self.list_write_sites:
+                if not _SHAREPOINT_SITE.match(site.rstrip("/")):
+                    problems.append(
+                        f"list write site must be https://<tenant>.sharepoint.com/sites/<name>: {site}"
+                    )
+            if not self.list_write_role:
+                problems.append("MCPSP_LIST_WRITE_ROLE must not be empty")
+            if self.backend is Backend.GRAPH:
+                if not self.registration_client_id:
+                    problems.append(
+                        "MCPSP_REGISTRATION_CLIENT_ID (the write app) is required for list writes"
+                    )
+                if "BEGIN" not in self.registration_client_certificate_pem.get_secret_value():
+                    problems.append(
+                        "the write app certificate (MCPSP_REGISTRATION_CLIENT_CERTIFICATE_PEM or _FILE) "
+                        "is required when list writes are enabled"
+                    )
+                if self.registration_client_id and self.registration_client_id == self.graph_client_id:
+                    problems.append("the write app must not be the read app")
+
         if problems:
             raise ConfigError("Invalid configuration:\n  - " + "\n  - ".join(problems))
         return self
@@ -206,6 +237,15 @@ class Settings(BaseSettings):
         sites = [self.registration_catalog_site_url, *self.registration_sites]
         out: list[str] = []
         for site in sites:
+            site = site.strip().rstrip("/")
+            if site and site.lower() not in {s.lower() for s in out}:
+                out.append(site)
+        return out
+
+    @property
+    def list_write_site_urls(self) -> list[str]:
+        out: list[str] = []
+        for site in self.list_write_sites:
             site = site.strip().rstrip("/")
             if site and site.lower() not in {s.lower() for s in out}:
                 out.append(site)
@@ -238,4 +278,7 @@ class Settings(BaseSettings):
             "registration_enabled": self.registration_enabled,
             "registration_sites": self.registration_managed_sites if self.registration_enabled else [],
             "registration_role": self.registration_role,
+            "list_write_enabled": self.list_write_enabled,
+            "list_write_sites": self.list_write_site_urls if self.list_write_enabled else [],
+            "list_write_role": self.list_write_role,
         }

@@ -66,17 +66,24 @@ async def test_tool_contract_matches_snapshot(fake_mcp, update_snapshots):
 
 
 READ_ONLY_REGISTRATION_TOOLS = {"registration_find_guest"}
-DESTRUCTIVE_TOOLS = {"registration_revoke_site_access"}
+LIST_WRITE_TOOLS = {"sharepoint_create_item", "sharepoint_update_item", "sharepoint_delete_item"}
+DESTRUCTIVE_TOOLS = {"registration_revoke_site_access", "sharepoint_update_item", "sharepoint_delete_item"}
+# Creating an item twice creates two items; clients must not retry it blindly.
+NOT_IDEMPOTENT_TOOLS = {"sharepoint_create_item"}
 
 
 async def test_annotations_tell_clients_which_tools_write(fake_mcp):
     contract = await _current_contract(fake_mcp)
+    names = {t["name"] for t in contract["tools"]}
+    assert names >= LIST_WRITE_TOOLS
     for tool in contract["tools"]:
         name, ann = tool["name"], tool["annotations"]
-        read_only = name.startswith("sharepoint_") or name in READ_ONLY_REGISTRATION_TOOLS
+        read_only = (
+            name.startswith("sharepoint_") and name not in LIST_WRITE_TOOLS
+        ) or name in READ_ONLY_REGISTRATION_TOOLS
         assert ann["readOnlyHint"] is read_only, name
         assert ann["destructiveHint"] is (name in DESTRUCTIVE_TOOLS), name
-        assert ann["idempotentHint"] is True, f"{name}: every tool must be safe to retry"
+        assert ann["idempotentHint"] is (name not in NOT_IDEMPOTENT_TOOLS), name
 
 
 async def test_registration_tools_are_absent_unless_enabled():
@@ -85,7 +92,10 @@ async def test_registration_tools_are_absent_unless_enabled():
     from mcp_sharepoint.services import FakeSharePointService
 
     contract = await _current_contract(create_mcp_server(Settings(_env_file=None), FakeSharePointService()))
-    assert all(t["name"].startswith("sharepoint_") for t in contract["tools"])
+    names = {t["name"] for t in contract["tools"]}
+    assert all(n.startswith("sharepoint_") for n in names)
+    assert not names & LIST_WRITE_TOOLS, "list write tools must be off by default"
+    assert all(t["annotations"]["readOnlyHint"] for t in contract["tools"])
 
 
 async def test_tool_names_follow_convention(fake_mcp):

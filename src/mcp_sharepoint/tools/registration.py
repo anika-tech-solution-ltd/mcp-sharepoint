@@ -7,20 +7,16 @@ to staff users or to an automation app in the MCP server's Entra app.
 Adding a tool? Follow docs/ADDING_A_TOOL.md.
 """
 
-from collections.abc import Awaitable, Callable
-from typing import Annotated, TypeVar
+from typing import Annotated
 
-from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, ToolAnnotations
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from ..audit import run_tool
-from ..graph import GraphError
 from ..registration.models import GuestStatus, InviteResult, OnboardResult, SiteAccessChange
 from ..registration.service import RegistrationService
-
-M = TypeVar("M", bound=BaseModel)
+from .roles import role_guard
 
 LOOKUP = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True
@@ -42,34 +38,12 @@ DisplayName = Annotated[
 ]
 
 
-class ForbiddenError(GraphError):
-    def __init__(self, role: str) -> None:
-        super().__init__(
-            f"The caller needs the '{role}' app role to use registration tools.", status=403, code="forbidden"
-        )
-
-
-def caller_roles() -> list[str] | None:
-    """Roles in the caller's token; ``None`` when the server runs without inbound auth (local dev)."""
-    token = get_access_token()
-    if token is None:
-        return None
-    return list((token.claims or {}).get("roles") or [])
-
-
 def register_registration_tools(
     mcp: MCPServer, service: RegistrationService, *, role: str, require_role: bool
 ) -> None:
     sites = ", ".join(service.managed_sites)
 
-    def guarded(call: Callable[[], Awaitable[M]]) -> Callable[[], Awaitable[M]]:
-        async def run() -> M:
-            roles = caller_roles()
-            if require_role and (roles is None or role not in roles):
-                raise ForbiddenError(role)
-            return await call()
-
-        return run
+    guarded = role_guard(role, required=require_role, what="registration tools")
 
     @mcp.tool(
         name="registration_find_guest",

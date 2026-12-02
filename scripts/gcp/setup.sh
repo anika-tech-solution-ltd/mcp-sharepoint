@@ -62,7 +62,7 @@ store_secret "$SECRET_CLIENT_ID" "Graph app (client) id"
 store_secret "$SECRET_CLIENT_SECRET" "Graph client secret value"
 
 SECRETS=("$SECRET_CLIENT_ID" "$SECRET_CLIENT_SECRET")
-if [ "${REGISTRATION_ENABLED:-false}" = "true" ]; then
+if [ "${REGISTRATION_ENABLED:-false}" = "true" ] || [ "${LIST_WRITE_ENABLED:-false}" = "true" ]; then
   name="$REGISTRATION_SECRET_CERTIFICATE"
   SECRETS+=("$name")
   if gcloud secrets describe "$name" >/dev/null 2>&1 && [ "$ROTATE" != "--rotate" ]; then

@@ -23,16 +23,19 @@ def update_snapshots() -> bool:
 
 CATALOG = "https://contoso.sharepoint.com/sites/CourseCatalog"
 COURSE = "https://contoso.sharepoint.com/sites/Python101"
+DATA_SITE = "https://contoso.sharepoint.com/sites/Academy"
 
 
 def fake_settings() -> Settings:
-    """Every tool enabled (registration included), fake backends, no inbound auth."""
+    """Every tool enabled (registration and list writes included), fake backends, no inbound auth."""
     return Settings(
         _env_file=None,
         registration_enabled=True,
         registration_catalog_site_url=CATALOG,
         registration_sites=[COURSE],
         allowed_email_domains=["contoso.com"],
+        list_write_enabled=True,
+        list_write_sites=[DATA_SITE],
     )
 
 

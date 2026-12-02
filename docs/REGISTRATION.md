@@ -88,9 +88,15 @@ Run in PowerShell 7 as a **Global Administrator**. Every script shows its plan a
     -RegistrationUsers you@anikatechsolution.co.uk
 
 # 3. Register the write app (writes scripts\entra\registration-cert.pem once; git-ignored)
+#    -ListSiteUrls: sites whose lists the list write tools may change ("write" grant).
 .\scripts\entra\register-write-app.ps1 -TenantId anikatech.onmicrosoft.com `
-    -SiteUrls https://anikatech.sharepoint.com/sites/CourseCatalog
+    -SiteUrls https://anikatech.sharepoint.com/sites/CourseCatalog `
+    -ListSiteUrls https://anikatech.sharepoint.com/sites/AnikaTechAcademy
 ```
+
+For the list write tools, the read app also needs read on the list site (so `sharepoint_list_items`
+works there) and callers need the `Lists.Write` role: re-run step 2 with
+`-Sites <catalog>,<list site> -ListWriteUsers <you>`. Tool reference: [TOOLS.md](TOOLS.md).
 
 **4. Check it locally** (read-only), using `.env`:
 
@@ -104,10 +110,13 @@ MCPSP_REGISTRATION_ENABLED=true
 MCPSP_REGISTRATION_CLIENT_ID=<write app client id>
 MCPSP_REGISTRATION_CLIENT_CERTIFICATE_FILE=scripts/entra/registration-cert.pem
 MCPSP_REGISTRATION_CATALOG_SITE_URL=https://anikatech.sharepoint.com/sites/CourseCatalog
+MCPSP_LIST_WRITE_ENABLED=true
+MCPSP_LIST_WRITE_SITES=https://anikatech.sharepoint.com/sites/AnikaTechAcademy
 ```
 
 ```powershell
 mcp-sharepoint check-registration --email someone@example.com
+mcp-sharepoint check-list-write --list <a list title>   # creates and deletes one test item
 ```
 
 Then try a real registration with your own personal email through the test console

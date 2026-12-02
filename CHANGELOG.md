@@ -6,6 +6,12 @@ All notable changes to this project are documented here. Format follows
 ## [Unreleased] — 0.1.0 MVP
 
 ### Added
+- List write tools (off unless `MCPSP_LIST_WRITE_ENABLED=true`): `sharepoint_create_item`,
+  `sharepoint_update_item`, `sharepoint_delete_item`, on the sites in `MCPSP_LIST_WRITE_SITES` only.
+  Callers need the `Lists.Write` app role. Writes use the write app (Sites.Selected "write" grant via
+  `register-write-app.ps1 -ListSiteUrls`). A create is never retried after a server error, so a
+  retry cannot duplicate an item. The audit log records column names, not values.
+  `mcp-sharepoint check-list-write --list <title>` creates and deletes a test item. See docs/TOOLS.md.
 - Registration tools (off unless `MCPSP_REGISTRATION_ENABLED=true`): `registration_find_guest`,
   `registration_invite_guest`, `registration_onboard_learner`, `registration_grant_site_access`,
   `registration_revoke_site_access`. Guests only, read access only, managed sites only,
@@ -17,6 +23,8 @@ All notable changes to this project are documented here. Format follows
   See docs/REGISTRATION.md.
 
 ### Fixed
+- `check-registration` reported staff emails as FAIL; it now looks them up and reports the
+  registration rule as INFO. Tests no longer read the developer's `.env`.
 - `scripts/update-snapshots` had no effect: the test isolation fixture cleared its flag.
 
 ### Added (earlier in this release)
