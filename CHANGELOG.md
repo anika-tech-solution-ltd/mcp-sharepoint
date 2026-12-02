@@ -6,6 +6,11 @@ All notable changes to this project are documented here. Format follows
 ## [Unreleased] — 0.1.0 MVP
 
 ### Added
+- Guest onboarding worker (`mcp-sharepoint onboard run`): polls Shopify for customers with a
+  verified email and mobile, invites them as Entra guests and adds them to the CourseCatalog
+  Visitors group; stateless and idempotent (Shopify tags record outcomes). Runs as a scheduled
+  Cloud Run job with its own Entra app (certificate auth, Sites.Selected on one site).
+  Regression scenarios in `tests/regression/scenarios/onboarding/`. See docs/ONBOARDING.md.
 - MCP server over Streamable HTTP (stateless) with five read-only tools:
   `sharepoint_list_sites`, `sharepoint_get_site`, `sharepoint_list_lists`,
   `sharepoint_list_items`, `sharepoint_get_item`.

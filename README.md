@@ -177,6 +177,7 @@ claude mcp add --transport http sharepoint https://<your-service>/mcp \
 | Regression pack | `.\scripts\regression.ps1` — see [docs/TESTING.md](docs/TESTING.md) |
 | Add a tool | [docs/ADDING_A_TOOL.md](docs/ADDING_A_TOOL.md) |
 | Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Guest onboarding (Shopify → Entra) | [docs/ONBOARDING.md](docs/ONBOARDING.md) |
 
 ## Security considerations
 
