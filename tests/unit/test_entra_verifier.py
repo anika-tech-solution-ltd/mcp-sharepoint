@@ -2,6 +2,9 @@ import time
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
+
+from mcp_sharepoint.config import Settings
+from mcp_sharepoint.security import EntraTokenVerifier
 from tests.helpers import (
     ALLOWED_DOMAIN,
     API_CLIENT_ID,
@@ -13,9 +16,6 @@ from tests.helpers import (
     TokenFactory,
     make_verifier,
 )
-
-from mcp_sharepoint.config import Settings
-from mcp_sharepoint.security import EntraTokenVerifier
 
 pytestmark = pytest.mark.unit
 
