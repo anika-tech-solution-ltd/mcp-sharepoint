@@ -30,14 +30,23 @@ class MsalTokenProvider:
         *,
         tenant_id: str,
         client_id: str,
-        client_secret: str,
+        client_secret: str = "",
+        certificate_pem: str = "",
         authority_host: str = "https://login.microsoftonline.com",
         scopes: list[str] | None = None,
         app: msal.ConfidentialClientApplication | None = None,
     ) -> None:
         self._scopes = scopes or [GRAPH_DEFAULT_SCOPE]
         self._client_id = client_id
-        self._client_secret = client_secret
+        if bool(client_secret) == bool(certificate_pem):
+            raise GraphAuthError("Configure exactly one app credential: a client secret or a certificate.")
+        # A PEM bundle holding the private key and its certificate. MSAL derives the SHA-256
+        # thumbprint from the certificate. Certificates are required for SharePoint REST app-only.
+        self._credential: str | dict[str, str] = (
+            {"private_key": certificate_pem, "public_certificate": certificate_pem}
+            if certificate_pem
+            else client_secret
+        )
         self._authority = f"{authority_host.rstrip('/')}/{tenant_id}"
         # Created lazily: MSAL performs authority discovery over the network on construction,
         # and server startup must not depend on Entra ID being reachable.
@@ -48,10 +57,10 @@ class MsalTokenProvider:
             try:
                 self._app = msal.ConfidentialClientApplication(
                     client_id=self._client_id,
-                    client_credential=self._client_secret,
+                    client_credential=self._credential,
                     authority=self._authority,
                 )
-            except ValueError as exc:  # bad tenant / authority unreachable
+            except ValueError as exc:  # bad tenant / authority unreachable / unreadable PEM
                 raise GraphAuthError(f"Could not initialise MSAL for {self._authority}") from exc
         return self._app.acquire_token_for_client(self._scopes)
 

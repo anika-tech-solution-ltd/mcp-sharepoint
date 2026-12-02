@@ -214,3 +214,55 @@ async def test_msal_provider_wraps_authority_failures(monkeypatch):
     provider = MsalTokenProvider(tenant_id="t", client_id="c", client_secret="s")
     with pytest.raises(GraphAuthError, match="Could not initialise MSAL"):
         await provider.get_token()
+
+
+@respx.mock
+async def test_post_sends_json_body(client):
+    route = respx.post(f"{BASE}/invitations").mock(return_value=httpx.Response(201, json={"id": "inv"}))
+    assert await client.post("invitations", json={"a": 1}) == {"id": "inv"}
+    req = route.calls.last.request
+    assert req.headers["Authorization"] == "Bearer tok-123"
+    assert req.read() == b'{"a":1}' or req.read() == b'{"a": 1}'
+
+
+async def test_post_refuses_absolute_urls(client):
+    with pytest.raises(InvalidInputError):
+        await client.post("https://evil.example/x", json={})
+
+
+@respx.mock
+async def test_sharepoint_style_error_message_is_unwrapped():
+    c = GraphClient(StaticTokenProvider(), base_url="https://t.sharepoint.com/sites/x/_api", max_retries=0)
+    respx.post("https://t.sharepoint.com/sites/x/_api/web/x").mock(
+        return_value=httpx.Response(
+            403,
+            json={"error": {"code": "-2147024891, Access denied", "message": {"lang": "en", "value": "No"}}},
+        )
+    )
+    with pytest.raises(GraphError) as info:
+        await c.post("web/x", json={})
+    assert info.value.message == "No" and info.value.status == 403
+    await c.aclose()
+
+
+def test_token_provider_requires_exactly_one_credential():
+    with pytest.raises(GraphAuthError):
+        MsalTokenProvider(tenant_id="t", client_id="c")
+    with pytest.raises(GraphAuthError):
+        MsalTokenProvider(tenant_id="t", client_id="c", client_secret="s", certificate_pem="p")
+
+
+def test_token_provider_passes_certificate_to_msal(monkeypatch):
+    captured = {}
+
+    class FakeApp:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def acquire_token_for_client(self, scopes):
+            return {"access_token": "tok"}
+
+    monkeypatch.setattr("mcp_sharepoint.graph.auth.msal.ConfidentialClientApplication", FakeApp)
+    p = MsalTokenProvider(tenant_id="t", client_id="c", certificate_pem="PEM", scopes=["x/.default"])
+    assert p._acquire() == {"access_token": "tok"}
+    assert captured["client_credential"] == {"private_key": "PEM", "public_certificate": "PEM"}

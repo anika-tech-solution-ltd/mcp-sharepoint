@@ -75,6 +75,19 @@ class GraphClient:
             url = f"{self.base_url}/{path_or_url.lstrip('/')}"
         return await self._request("GET", url, params=params, headers=headers)
 
+    async def post(
+        self,
+        path: str,
+        *,
+        json: dict[str, Any],
+        headers: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """POST to a path relative to ``base_url`` (absolute URLs are not accepted for writes)."""
+        if path.startswith(("http://", "https://")):
+            raise InvalidInputError("POST only accepts paths relative to the configured endpoint.")
+        url = f"{self.base_url}/{path.lstrip('/')}"
+        return await self._request("POST", url, params=None, headers=headers, json=json)
+
     async def _request(
         self,
         method: str,
@@ -82,6 +95,7 @@ class GraphClient:
         *,
         params: dict[str, Any] | None,
         headers: dict[str, str] | None,
+        json: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         attempt = 0
         while True:
@@ -90,7 +104,9 @@ class GraphClient:
             if headers:
                 request_headers.update(headers)
             try:
-                response = await self._http.request(method, url, params=params, headers=request_headers)
+                response = await self._http.request(
+                    method, url, params=params, headers=request_headers, json=json
+                )
             except httpx.TransportError as exc:
                 if attempt < self._max_retries:
                     attempt += 1
@@ -138,9 +154,12 @@ class GraphClient:
         code, message = "graphError", f"Microsoft Graph returned HTTP {response.status_code}"
         try:
             body = response.json()
-            err = body.get("error", {}) if isinstance(body, dict) else {}
+            err = (body.get("error") or body.get("odata.error") or {}) if isinstance(body, dict) else {}
             code = err.get("code") or code
-            message = err.get("message") or message
+            raw_message = err.get("message")
+            if isinstance(raw_message, dict):  # SharePoint REST: {"lang": ..., "value": ...}
+                raw_message = raw_message.get("value")
+            message = raw_message or message
         except ValueError:
             pass
         if response.status_code == 404:
