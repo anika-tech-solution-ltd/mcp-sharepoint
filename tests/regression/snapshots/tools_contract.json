@@ -10,6 +10,650 @@
         "openWorldHint": true,
         "readOnlyHint": true
       },
+      "description": "Look up a learner by email: whether a guest account exists, whether the invitation has been accepted, and their access to each managed site (https://contoso.sharepoint.com/sites/CourseCatalog, https://contoso.sharepoint.com/sites/Python101).",
+      "input_schema": {
+        "properties": {
+          "email": {
+            "description": "The learner's email address, e.g. 'asha@example.com'.",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "registration_find_guestArguments",
+        "type": "object"
+      },
+      "name": "registration_find_guest",
+      "output_schema": {
+        "$defs": {
+          "SiteAccess": {
+            "properties": {
+              "access": {
+                "description": "'read' (Visitors group) or 'none'.",
+                "title": "Access",
+                "type": "string"
+              },
+              "site_url": {
+                "title": "Site Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "site_url",
+              "access"
+            ],
+            "title": "SiteAccess",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "account_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Account Enabled"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "exists": {
+            "description": "True if a directory account with this email exists.",
+            "title": "Exists",
+            "type": "boolean"
+          },
+          "invitation_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "'PendingAcceptance' until the guest redeems the invitation, then 'Accepted'.",
+            "title": "Invitation State"
+          },
+          "sites": {
+            "description": "Access to each site this server manages.",
+            "items": {
+              "$ref": "#/$defs/SiteAccess"
+            },
+            "title": "Sites",
+            "type": "array"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "User Id"
+          },
+          "user_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "'Guest' or 'Member'.",
+            "title": "User Type"
+          }
+        },
+        "required": [
+          "email",
+          "exists"
+        ],
+        "title": "GuestStatus",
+        "type": "object"
+      },
+      "title": "Find guest"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Give an existing guest read access to a managed site (adds them to its Visitors group). Managed sites: https://contoso.sharepoint.com/sites/CourseCatalog, https://contoso.sharepoint.com/sites/Python101. Defaults to the catalog site. The guest must be invited first.",
+      "input_schema": {
+        "properties": {
+          "email": {
+            "description": "The learner's email address, e.g. 'asha@example.com'.",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "site_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A managed site URL. Omit for the catalog site.",
+            "title": "Site Url"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "registration_grant_site_accessArguments",
+        "type": "object"
+      },
+      "name": "registration_grant_site_access",
+      "output_schema": {
+        "properties": {
+          "access": {
+            "description": "Access after the call: 'read' or 'none'.",
+            "title": "Access",
+            "type": "string"
+          },
+          "changed": {
+            "description": "False if the guest already had (or already lacked) access.",
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "site_url": {
+            "title": "Site Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "site_url",
+          "access",
+          "changed"
+        ],
+        "title": "SiteAccessChange",
+        "type": "object"
+      },
+      "title": "Grant site access"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Create an external guest account for a learner and email them an invitation. If a guest with this email already exists it is returned unchanged (invited=false). Does not grant site access; use registration_onboard_learner for invite + catalog access.",
+      "input_schema": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Name shown in the directory and the invitation, e.g. 'Asha Patel'.",
+            "title": "Display Name"
+          },
+          "email": {
+            "description": "The learner's email address, e.g. 'asha@example.com'.",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "registration_invite_guestArguments",
+        "type": "object"
+      },
+      "name": "registration_invite_guest",
+      "output_schema": {
+        "$defs": {
+          "GuestStatus": {
+            "properties": {
+              "account_enabled": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Account Enabled"
+              },
+              "created": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "exists": {
+                "description": "True if a directory account with this email exists.",
+                "title": "Exists",
+                "type": "boolean"
+              },
+              "invitation_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "'PendingAcceptance' until the guest redeems the invitation, then 'Accepted'.",
+                "title": "Invitation State"
+              },
+              "sites": {
+                "description": "Access to each site this server manages.",
+                "items": {
+                  "$ref": "#/$defs/SiteAccess"
+                },
+                "title": "Sites",
+                "type": "array"
+              },
+              "user_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "User Id"
+              },
+              "user_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "'Guest' or 'Member'.",
+                "title": "User Type"
+              }
+            },
+            "required": [
+              "email",
+              "exists"
+            ],
+            "title": "GuestStatus",
+            "type": "object"
+          },
+          "SiteAccess": {
+            "properties": {
+              "access": {
+                "description": "'read' (Visitors group) or 'none'.",
+                "title": "Access",
+                "type": "string"
+              },
+              "site_url": {
+                "title": "Site Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "site_url",
+              "access"
+            ],
+            "title": "SiteAccess",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "guest": {
+            "$ref": "#/$defs/GuestStatus"
+          },
+          "invited": {
+            "description": "True if a new invitation was created; false if the guest existed.",
+            "title": "Invited",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "guest",
+          "invited"
+        ],
+        "title": "InviteResult",
+        "type": "object"
+      },
+      "title": "Invite guest"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Initial registration: invite the learner as a guest (if not already) and give them read access to the course catalog site (https://contoso.sharepoint.com/sites/CourseCatalog). Safe to repeat.",
+      "input_schema": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Name shown in the directory and the invitation, e.g. 'Asha Patel'.",
+            "title": "Display Name"
+          },
+          "email": {
+            "description": "The learner's email address, e.g. 'asha@example.com'.",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "registration_onboard_learnerArguments",
+        "type": "object"
+      },
+      "name": "registration_onboard_learner",
+      "output_schema": {
+        "$defs": {
+          "GuestStatus": {
+            "properties": {
+              "account_enabled": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Account Enabled"
+              },
+              "created": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "exists": {
+                "description": "True if a directory account with this email exists.",
+                "title": "Exists",
+                "type": "boolean"
+              },
+              "invitation_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "'PendingAcceptance' until the guest redeems the invitation, then 'Accepted'.",
+                "title": "Invitation State"
+              },
+              "sites": {
+                "description": "Access to each site this server manages.",
+                "items": {
+                  "$ref": "#/$defs/SiteAccess"
+                },
+                "title": "Sites",
+                "type": "array"
+              },
+              "user_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "User Id"
+              },
+              "user_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "'Guest' or 'Member'.",
+                "title": "User Type"
+              }
+            },
+            "required": [
+              "email",
+              "exists"
+            ],
+            "title": "GuestStatus",
+            "type": "object"
+          },
+          "SiteAccess": {
+            "properties": {
+              "access": {
+                "description": "'read' (Visitors group) or 'none'.",
+                "title": "Access",
+                "type": "string"
+              },
+              "site_url": {
+                "title": "Site Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "site_url",
+              "access"
+            ],
+            "title": "SiteAccess",
+            "type": "object"
+          },
+          "SiteAccessChange": {
+            "properties": {
+              "access": {
+                "description": "Access after the call: 'read' or 'none'.",
+                "title": "Access",
+                "type": "string"
+              },
+              "changed": {
+                "description": "False if the guest already had (or already lacked) access.",
+                "title": "Changed",
+                "type": "boolean"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "site_url": {
+                "title": "Site Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "email",
+              "site_url",
+              "access",
+              "changed"
+            ],
+            "title": "SiteAccessChange",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "granted": {
+            "$ref": "#/$defs/SiteAccessChange"
+          },
+          "guest": {
+            "$ref": "#/$defs/GuestStatus"
+          },
+          "invited": {
+            "title": "Invited",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "guest",
+          "invited",
+          "granted"
+        ],
+        "title": "OnboardResult",
+        "type": "object"
+      },
+      "title": "Onboard learner"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Remove a guest's read access to a managed site (removes them from its Visitors group). The guest account itself is kept.",
+      "input_schema": {
+        "properties": {
+          "email": {
+            "description": "The learner's email address, e.g. 'asha@example.com'.",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "site_url": {
+            "description": "A managed site URL: https://contoso.sharepoint.com/sites/CourseCatalog, https://contoso.sharepoint.com/sites/Python101.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Site Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "site_url"
+        ],
+        "title": "registration_revoke_site_accessArguments",
+        "type": "object"
+      },
+      "name": "registration_revoke_site_access",
+      "output_schema": {
+        "properties": {
+          "access": {
+            "description": "Access after the call: 'read' or 'none'.",
+            "title": "Access",
+            "type": "string"
+          },
+          "changed": {
+            "description": "False if the guest already had (or already lacked) access.",
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "site_url": {
+            "title": "Site Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "site_url",
+          "access",
+          "changed"
+        ],
+        "title": "SiteAccessChange",
+        "type": "object"
+      },
+      "title": "Revoke site access"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
       "description": "Read a single SharePoint list item, with all its column values.",
       "input_schema": {
         "properties": {

@@ -7,6 +7,7 @@ variables from Secret Manager, so the application never talks to the vault direc
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from functools import cached_property
 from typing import Annotated
@@ -32,6 +33,7 @@ class AuthMode(StrEnum):
 
 
 CsvList = Annotated[list[str], NoDecode]
+_SHAREPOINT_SITE = re.compile(r"^https://[a-z0-9-]+\.sharepoint\.com/(sites|teams)/[^/?#']+$", re.IGNORECASE)
 
 
 class ConfigError(ValueError):
@@ -78,6 +80,18 @@ class Settings(BaseSettings):
     mcp_path: str = "/mcp"
     enable_console: bool = False
     log_level: str = "INFO"
+
+    # Registration tools (write): invite guests and manage site read access. Off by default.
+    # They use a SEPARATE Entra app (certificate auth) so the read app stays read-only.
+    registration_enabled: bool = False
+    registration_client_id: str = ""
+    registration_client_certificate_pem: SecretStr = SecretStr("")
+    registration_catalog_site_url: str = ""  # every learner gets read access here
+    registration_sites: CsvList = Field(default_factory=list)  # further sites (e.g. course sites)
+    registration_invite_redirect_url: str = ""
+    registration_send_invitation_email: bool = True
+    registration_role: str = "Registration.Manage"  # app role callers need for these tools
+    registration_blocked_email_domains: CsvList = Field(default_factory=list)  # never invited
     max_page_size: int = Field(default=200, ge=1, le=999)
 
     @field_validator(
@@ -86,6 +100,8 @@ class Settings(BaseSettings):
         "allowed_client_app_ids",
         "allowed_origins",
         "allowed_hosts",
+        "registration_sites",
+        "registration_blocked_email_domains",
         mode="before",
     )
     @classmethod
@@ -94,7 +110,7 @@ class Settings(BaseSettings):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
-    @field_validator("allowed_email_domains", "allowed_hosts")
+    @field_validator("allowed_email_domains", "allowed_hosts", "registration_blocked_email_domains")
     @classmethod
     def _lower(cls, value: list[str]) -> list[str]:
         return [item.lower().lstrip("@") for item in value]
@@ -135,6 +151,32 @@ class Settings(BaseSettings):
             if any(origin == "*" for origin in self.allowed_origins):
                 problems.append("production does not allow a bare '*' in MCPSP_ALLOWED_ORIGINS")
 
+        if self.registration_enabled:
+            if not self.registration_catalog_site_url:
+                problems.append(
+                    "MCPSP_REGISTRATION_CATALOG_SITE_URL is required when registration is enabled"
+                )
+            for site in self.registration_managed_sites:
+                if not _SHAREPOINT_SITE.match(site):
+                    problems.append(
+                        f"registration site must be https://<tenant>.sharepoint.com/sites/<name>: {site}"
+                    )
+            if self.registration_invite_redirect_url and not self.registration_invite_redirect_url.startswith(
+                "https://"
+            ):
+                problems.append("MCPSP_REGISTRATION_INVITE_REDIRECT_URL must be https")
+            if not self.registration_role:
+                problems.append("MCPSP_REGISTRATION_ROLE must not be empty")
+            if self.backend is Backend.GRAPH:
+                if not self.registration_client_id:
+                    problems.append("MCPSP_REGISTRATION_CLIENT_ID is required when registration is enabled")
+                if "BEGIN" not in self.registration_client_certificate_pem.get_secret_value():
+                    problems.append(
+                        "MCPSP_REGISTRATION_CLIENT_CERTIFICATE_PEM must hold the PEM key + certificate"
+                    )
+                if self.registration_client_id and self.registration_client_id == self.graph_client_id:
+                    problems.append("the registration (write) app must not be the read app")
+
         if problems:
             raise ConfigError("Invalid configuration:\n  - " + "\n  - ".join(problems))
         return self
@@ -143,6 +185,25 @@ class Settings(BaseSettings):
     def effective_allowed_tenant_ids(self) -> list[str]:
         ids = self.allowed_tenant_ids or ([self.tenant_id] if self.tenant_id else [])
         return [i.lower() for i in ids]
+
+    @property
+    def registration_managed_sites(self) -> list[str]:
+        """Catalog site first, then the others; normalised and de-duplicated."""
+        sites = [self.registration_catalog_site_url, *self.registration_sites]
+        out: list[str] = []
+        for site in sites:
+            site = site.strip().rstrip("/")
+            if site and site.lower() not in {s.lower() for s in out}:
+                out.append(site)
+        return out
+
+    @property
+    def registration_redirect_url(self) -> str:
+        return (
+            self.registration_invite_redirect_url
+            or self.registration_catalog_site_url.rstrip("/")
+            or "https://myapps.microsoft.com"
+        )
 
     @property
     def is_production(self) -> bool:
@@ -160,4 +221,7 @@ class Settings(BaseSettings):
             "mcp_path": self.mcp_path,
             "auth_audience": self.auth_audience,
             "auth_scope": self.auth_scope,
+            "registration_enabled": self.registration_enabled,
+            "registration_sites": self.registration_managed_sites if self.registration_enabled else [],
+            "registration_role": self.registration_role,
         }

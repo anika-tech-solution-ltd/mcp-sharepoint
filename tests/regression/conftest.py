@@ -21,6 +21,21 @@ def update_snapshots() -> bool:
     return os.environ.get("MCPSP_UPDATE_SNAPSHOTS") == "1"
 
 
+CATALOG = "https://contoso.sharepoint.com/sites/CourseCatalog"
+COURSE = "https://contoso.sharepoint.com/sites/Python101"
+
+
+def fake_settings() -> Settings:
+    """Every tool enabled (registration included), fake backends, no inbound auth."""
+    return Settings(
+        _env_file=None,
+        registration_enabled=True,
+        registration_catalog_site_url=CATALOG,
+        registration_sites=[COURSE],
+        allowed_email_domains=["contoso.com"],
+    )
+
+
 @pytest.fixture
 def fake_mcp():
-    return create_mcp_server(Settings(_env_file=None), FakeSharePointService())
+    return create_mcp_server(fake_settings(), FakeSharePointService())

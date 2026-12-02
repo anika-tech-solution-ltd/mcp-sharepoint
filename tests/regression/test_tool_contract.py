@@ -65,15 +65,32 @@ async def test_tool_contract_matches_snapshot(fake_mcp, update_snapshots):
         )
 
 
-async def test_every_tool_is_read_only_until_write_tools_are_designed(fake_mcp):
+READ_ONLY_REGISTRATION_TOOLS = {"registration_find_guest"}
+DESTRUCTIVE_TOOLS = {"registration_revoke_site_access"}
+
+
+async def test_annotations_tell_clients_which_tools_write(fake_mcp):
     contract = await _current_contract(fake_mcp)
     for tool in contract["tools"]:
-        assert tool["annotations"]["readOnlyHint"] is True, tool["name"]
+        name, ann = tool["name"], tool["annotations"]
+        read_only = name.startswith("sharepoint_") or name in READ_ONLY_REGISTRATION_TOOLS
+        assert ann["readOnlyHint"] is read_only, name
+        assert ann["destructiveHint"] is (name in DESTRUCTIVE_TOOLS), name
+        assert ann["idempotentHint"] is True, f"{name}: every tool must be safe to retry"
+
+
+async def test_registration_tools_are_absent_unless_enabled():
+    from mcp_sharepoint.config import Settings
+    from mcp_sharepoint.server import create_mcp_server
+    from mcp_sharepoint.services import FakeSharePointService
+
+    contract = await _current_contract(create_mcp_server(Settings(_env_file=None), FakeSharePointService()))
+    assert all(t["name"].startswith("sharepoint_") for t in contract["tools"])
 
 
 async def test_tool_names_follow_convention(fake_mcp):
     contract = await _current_contract(fake_mcp)
     for tool in contract["tools"]:
-        assert tool["name"].startswith("sharepoint_"), tool["name"]
+        assert tool["name"].startswith(("sharepoint_", "registration_")), tool["name"]
         assert tool["name"] == tool["name"].lower()
         assert len(tool["description"]) >= 20, f"{tool['name']} needs a useful description"

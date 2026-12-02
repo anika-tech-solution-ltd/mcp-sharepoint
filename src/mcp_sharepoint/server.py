@@ -30,9 +30,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import __version__
 from .config import AuthMode, Settings
+from .registration import RegistrationService, build_registration_service
 from .security import AllowlistMiddleware, EntraTokenVerifier
 from .services import SharePointService, build_service
-from .tools import register_sharepoint_tools
+from .tools import register_registration_tools, register_sharepoint_tools
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,14 @@ INSTRUCTIONS = """\
 Tools for reading Microsoft SharePoint Online through Microsoft Graph.
 Typical flow: sharepoint_list_sites -> sharepoint_list_lists(site) -> sharepoint_list_items(site, list)
 -> sharepoint_get_item(site, list, item_id). Sites can be referenced by URL, Graph site id or 'root'.
-Results are paginated: pass next_page_token back as page_token. All tools are read-only.
+Results are paginated: pass next_page_token back as page_token. The sharepoint_* tools are read-only.
+"""
+
+REGISTRATION_INSTRUCTIONS = """
+Guest registration (registration_* tools, need the registration role): registration_onboard_learner
+invites a learner and gives read access to the course catalog site in one call. Use
+registration_find_guest to check status, registration_grant_site_access / registration_revoke_site_access
+for other managed sites. All are idempotent. Only external guests are managed, never staff accounts.
 """
 
 
@@ -56,6 +64,7 @@ def create_mcp_server(
     service: SharePointService,
     *,
     token_verifier: TokenVerifier | None = None,
+    registration: RegistrationService | None = None,
 ) -> MCPServer:
     auth: AuthSettings | None = None
     if settings.auth_mode is AuthMode.ENTRA:
@@ -75,13 +84,20 @@ def create_mcp_server(
     mcp = MCPServer(
         name="mcp-sharepoint",
         title="SharePoint Online",
-        instructions=INSTRUCTIONS,
+        instructions=INSTRUCTIONS + (REGISTRATION_INSTRUCTIONS if settings.registration_enabled else ""),
         version=__version__,
         token_verifier=token_verifier,
         auth=auth,
         log_level=settings.log_level.upper(),
     )
     register_sharepoint_tools(mcp, service, max_page_size=settings.max_page_size)
+    if settings.registration_enabled:
+        register_registration_tools(
+            mcp,
+            registration or build_registration_service(settings),
+            role=settings.registration_role,
+            require_role=settings.auth_mode is AuthMode.ENTRA,
+        )
     return mcp
 
 
@@ -131,10 +147,13 @@ def create_app(
     *,
     service: SharePointService | None = None,
     token_verifier: TokenVerifier | None = None,
+    registration: RegistrationService | None = None,
 ) -> ASGIApp:
     settings = settings or Settings()
     service = service or build_service(settings)
-    mcp = create_mcp_server(settings, service, token_verifier=token_verifier)
+    if settings.registration_enabled and registration is None:
+        registration = build_registration_service(settings)
+    mcp = create_mcp_server(settings, service, token_verifier=token_verifier, registration=registration)
     mcp_app = mcp.streamable_http_app(
         streamable_http_path=settings.mcp_path,
         stateless_http=True,  # horizontally scalable on Cloud Run; no sticky sessions
@@ -180,6 +199,8 @@ def create_app(
                 yield
         finally:
             await service.aclose()
+            if registration is not None:
+                await registration.aclose()
 
     app = Starlette(routes=routes, lifespan=lifespan)
     return AllowlistMiddleware(

@@ -1,0 +1,94 @@
+[
+  {
+    "name": "unknown learner does not exist yet",
+    "tool": "registration_find_guest",
+    "args": {"email": "asha.patel@example.com"},
+    "expect": {"equals": {"exists": false}, "length": {"sites": 0}}
+  },
+  {
+    "name": "onboarding invites the learner and grants catalog read",
+    "tool": "registration_onboard_learner",
+    "args": {"email": "Asha.Patel@Example.com", "display_name": "Asha Patel"},
+    "expect": {
+      "equals": {
+        "invited": true, "guest.email": "asha.patel@example.com", "guest.user_type": "Guest",
+        "guest.invitation_state": "PendingAcceptance", "granted.changed": true, "granted.access": "read",
+        "guest.sites.0.site_url": "https://contoso.sharepoint.com/sites/CourseCatalog", "guest.sites.0.access": "read",
+        "guest.sites.1.access": "none"
+      }
+    },
+    "save": {"guest_id": "guest.user_id"}
+  },
+  {
+    "name": "onboarding again is a no-op (idempotent)",
+    "tool": "registration_onboard_learner",
+    "args": {"email": "asha.patel@example.com"},
+    "expect": {"equals": {"invited": false, "granted.changed": false, "guest.user_id": "{guest_id}"}}
+  },
+  {
+    "name": "course purchase grants the course site (URL matched case-insensitively)",
+    "tool": "registration_grant_site_access",
+    "args": {"email": "asha.patel@example.com", "site_url": "https://contoso.sharepoint.com/sites/python101/"},
+    "expect": {"equals": {"site_url": "https://contoso.sharepoint.com/sites/Python101", "changed": true}}
+  },
+  {
+    "name": "status shows both sites",
+    "tool": "registration_find_guest",
+    "args": {"email": "asha.patel@example.com"},
+    "expect": {"equals": {"exists": true, "sites.0.access": "read", "sites.1.access": "read"}}
+  },
+  {
+    "name": "course access expires: revoke",
+    "tool": "registration_revoke_site_access",
+    "args": {"email": "asha.patel@example.com", "site_url": "https://contoso.sharepoint.com/sites/Python101"},
+    "expect": {"equals": {"access": "none", "changed": true}}
+  },
+  {
+    "name": "revoking again changes nothing",
+    "tool": "registration_revoke_site_access",
+    "args": {"email": "asha.patel@example.com", "site_url": "https://contoso.sharepoint.com/sites/Python101"},
+    "expect": {"equals": {"changed": false}}
+  },
+  {
+    "name": "existing guest is returned, not re-invited",
+    "tool": "registration_invite_guest",
+    "args": {"email": "learner@example.com"},
+    "expect": {"equals": {"invited": false, "guest.invitation_state": "Accepted", "guest.sites.0.access": "read"}}
+  },
+  {
+    "name": "grant needs an invited guest first",
+    "tool": "registration_grant_site_access",
+    "args": {"email": "nobody@example.com"},
+    "expect": {"is_error": true, "error_code": "itemNotFound"}
+  },
+  {
+    "name": "member account with an external address is never managed",
+    "tool": "registration_onboard_learner",
+    "args": {"email": "sam@partner.example"},
+    "expect": {"is_error": true, "error_code": "memberAccount"}
+  },
+  {
+    "name": "staff email domain cannot be invited as a guest",
+    "tool": "registration_invite_guest",
+    "args": {"email": "admin@contoso.com"},
+    "expect": {"is_error": true, "error_code": "invalidInput"}
+  },
+  {
+    "name": "sites the server does not manage are refused",
+    "tool": "registration_grant_site_access",
+    "args": {"email": "learner@example.com", "site_url": "https://contoso.sharepoint.com/sites/hr"},
+    "expect": {"is_error": true, "error_code": "invalidInput"}
+  },
+  {
+    "name": "lookalike site URL is refused",
+    "tool": "registration_revoke_site_access",
+    "args": {"email": "learner@example.com", "site_url": "https://contoso.sharepoint.com/sites/CourseCatalog.evil"},
+    "expect": {"is_error": true, "error_code": "invalidInput"}
+  },
+  {
+    "name": "invalid email is refused before any directory call",
+    "tool": "registration_onboard_learner",
+    "args": {"email": "o'brien@example"},
+    "expect": {"is_error": true, "error_code": "invalidInput"}
+  }
+]

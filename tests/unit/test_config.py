@@ -93,3 +93,53 @@ def test_public_summary_never_contains_secret():
     s = make(graph_client_secret="super-secret-value")
     assert "super-secret-value" not in str(s.public_summary())
     assert "super-secret-value" not in repr(s)
+
+
+REG = dict(
+    registration_enabled=True,
+    registration_catalog_site_url="https://anikatech.sharepoint.com/sites/CourseCatalog/",
+    registration_sites="https://anikatech.sharepoint.com/sites/Python101, https://anikatech.sharepoint.com/sites/coursecatalog",
+)
+
+
+def test_registration_sites_are_normalised_and_deduplicated():
+    s = Settings(_env_file=None, **REG)
+    assert s.registration_managed_sites == [
+        "https://anikatech.sharepoint.com/sites/CourseCatalog",
+        "https://anikatech.sharepoint.com/sites/Python101",
+    ]
+    assert s.registration_redirect_url == "https://anikatech.sharepoint.com/sites/CourseCatalog"
+    assert s.public_summary()["registration_enabled"] is True
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ({"registration_catalog_site_url": ""}, "CATALOG_SITE_URL is required"),
+        ({"registration_sites": "https://evil.example/sites/x"}, "registration site must be"),
+        ({"registration_invite_redirect_url": "http://x"}, "must be https"),
+        ({"registration_role": ""}, "must not be empty"),
+        (
+            {"backend": "graph", "tenant_id": "t", "graph_client_id": "read", "graph_client_secret": "s"},
+            "REGISTRATION_CLIENT_ID",
+        ),
+        (
+            {
+                "backend": "graph",
+                "tenant_id": "t",
+                "graph_client_id": "same",
+                "graph_client_secret": "s",
+                "registration_client_id": "same",
+                "registration_client_certificate_pem": "-----BEGIN x",
+            },
+            "must not be the read app",
+        ),
+    ],
+)
+def test_registration_misconfiguration_is_rejected(override, message):
+    with pytest.raises(ValueError, match=message):
+        Settings(_env_file=None, **{**REG, **override})
+
+
+def test_registration_disabled_needs_nothing():
+    assert Settings(_env_file=None).registration_enabled is False

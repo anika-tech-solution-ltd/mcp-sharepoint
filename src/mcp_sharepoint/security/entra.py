@@ -112,6 +112,8 @@ class EntraTokenVerifier:
                 "tid": principal.tenant_id,
                 "oid": principal.id,
                 "iss": claims.get("iss"),
+                # App roles (users assigned in the enterprise app, or apps granted the permission).
+                "roles": [str(r) for r in claims.get("roles") or []],
             },
         )
 
