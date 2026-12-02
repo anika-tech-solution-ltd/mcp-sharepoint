@@ -190,10 +190,27 @@ async def test_msal_provider_raises_on_failure_without_leaking_secret():
         tenant_id="t",
         client_id="c",
         client_secret="very-secret",
-        app=_FakeMsalApp({"error": "invalid_client", "error_description": "AADSTS7000215: bad secret\nTrace"}),
+        app=_FakeMsalApp(
+            {"error": "invalid_client", "error_description": "AADSTS7000215: bad secret\nTrace"}
+        ),
     )
     with pytest.raises(GraphAuthError) as exc:
         await provider.get_token()
     assert "invalid_client" in str(exc.value)
     assert "very-secret" not in str(exc.value)
     assert "Trace" not in str(exc.value)
+
+
+def test_msal_provider_construction_does_no_network_io():
+    # Would raise if MSAL tried authority discovery for this nonsense tenant at construction.
+    MsalTokenProvider(tenant_id="not-a-tenant", client_id="c", client_secret="s")
+
+
+async def test_msal_provider_wraps_authority_failures(monkeypatch):
+    def boom(**kwargs):
+        raise ValueError("Unable to get authority configuration")
+
+    monkeypatch.setattr("mcp_sharepoint.graph.auth.msal.ConfidentialClientApplication", boom)
+    provider = MsalTokenProvider(tenant_id="t", client_id="c", client_secret="s")
+    with pytest.raises(GraphAuthError, match="Could not initialise MSAL"):
+        await provider.get_token()

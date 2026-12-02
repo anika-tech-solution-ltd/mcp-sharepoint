@@ -36,14 +36,27 @@ class MsalTokenProvider:
         app: msal.ConfidentialClientApplication | None = None,
     ) -> None:
         self._scopes = scopes or [GRAPH_DEFAULT_SCOPE]
-        self._app = app or msal.ConfidentialClientApplication(
-            client_id=client_id,
-            client_credential=client_secret,
-            authority=f"{authority_host.rstrip('/')}/{tenant_id}",
-        )
+        self._client_id = client_id
+        self._client_secret = client_secret
+        self._authority = f"{authority_host.rstrip('/')}/{tenant_id}"
+        # Created lazily: MSAL performs authority discovery over the network on construction,
+        # and server startup must not depend on Entra ID being reachable.
+        self._app = app
+
+    def _acquire(self) -> dict:
+        if self._app is None:
+            try:
+                self._app = msal.ConfidentialClientApplication(
+                    client_id=self._client_id,
+                    client_credential=self._client_secret,
+                    authority=self._authority,
+                )
+            except ValueError as exc:  # bad tenant / authority unreachable
+                raise GraphAuthError(f"Could not initialise MSAL for {self._authority}") from exc
+        return self._app.acquire_token_for_client(self._scopes)
 
     async def get_token(self) -> str:
-        result = await anyio.to_thread.run_sync(self._app.acquire_token_for_client, self._scopes)
+        result = await anyio.to_thread.run_sync(self._acquire)
         token = result.get("access_token") if isinstance(result, dict) else None
         if not token:
             # Never log the full result: it can echo request details. Error codes are safe.
@@ -57,7 +70,7 @@ class MsalTokenProvider:
 class StaticTokenProvider:
     """Returns a fixed token. For tests and local experiments only."""
 
-    def __init__(self, token: str = "test-token") -> None:
+    def __init__(self, token: str = "test-token") -> None:  # noqa: S107 - test helper
         self._token = token
 
     async def get_token(self) -> str:

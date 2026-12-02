@@ -1,0 +1,43 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites('...')/lists('Policies')/items",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/sites/contoso.sharepoint.com,22222222-2222-2222-2222-222222222222,bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/lists/Policies/items?$expand=fields&$top=2&$skiptoken=UGFnZWQ9VFJVRSZwX0lEPTI",
+  "value": [
+    {
+      "@odata.etag": "\"aaaa,1\"",
+      "createdDateTime": "2026-03-01T09:00:00Z",
+      "eTag": "\"aaaa,1\"",
+      "id": "1",
+      "lastModifiedDateTime": "2026-11-01T09:00:00Z",
+      "webUrl": "https://contoso.sharepoint.com/sites/hr/Lists/Policies/1_.000",
+      "createdBy": { "user": { "email": "admin@contoso.onmicrosoft.com", "displayName": "Admin" } },
+      "lastModifiedBy": { "user": { "displayName": "Jane Smith" } },
+      "contentType": { "id": "0x0100", "name": "Item" },
+      "fields": {
+        "@odata.etag": "\"aaaa,1\"",
+        "id": "1",
+        "Title": "Annual Leave Policy",
+        "Category": "Leave",
+        "Status": "Published",
+        "Version": 3
+      }
+    },
+    {
+      "@odata.etag": "\"bbbb,1\"",
+      "createdDateTime": "2026-03-01T09:00:00Z",
+      "eTag": "\"bbbb,1\"",
+      "id": "2",
+      "lastModifiedDateTime": "2026-11-01T09:00:00Z",
+      "webUrl": "https://contoso.sharepoint.com/sites/hr/Lists/Policies/2_.000",
+      "createdBy": { "application": { "displayName": "Migration Agent" } },
+      "contentType": { "id": "0x0100", "name": "Item" },
+      "fields": {
+        "@odata.etag": "\"bbbb,1\"",
+        "id": "2",
+        "Title": "Remote Working Policy",
+        "Category": "Working Arrangements",
+        "Status": "Published",
+        "Version": 2
+      }
+    }
+  ]
+}

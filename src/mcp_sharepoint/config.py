@@ -119,7 +119,9 @@ class Settings(BaseSettings):
             if not self.auth_audience:
                 problems.append("MCPSP_AUTH_AUDIENCE is required when MCPSP_AUTH_MODE=entra")
             if not self.effective_allowed_tenant_ids:
-                problems.append("MCPSP_ALLOWED_TENANT_IDS or MCPSP_TENANT_ID is required when MCPSP_AUTH_MODE=entra")
+                problems.append(
+                    "MCPSP_ALLOWED_TENANT_IDS or MCPSP_TENANT_ID is required when MCPSP_AUTH_MODE=entra"
+                )
 
         if self.environment is Environment.PRODUCTION:
             if self.backend is not Backend.GRAPH:
