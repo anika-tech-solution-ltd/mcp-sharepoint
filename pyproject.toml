@@ -1,0 +1,82 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mcp-sharepoint"
+version = "0.1.0.dev0"
+description = "Model Context Protocol server exposing SharePoint Online (via Microsoft Graph) to Claude and other MCP clients."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+authors = [{ name = "Anika Tech Solution Ltd" }]
+keywords = ["mcp", "sharepoint", "microsoft-graph", "claude", "model-context-protocol"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "License :: OSI Approved :: Apache Software License",
+]
+dependencies = [
+    "mcp>=2.3,<3",
+    "msal>=1.31",
+    "httpx>=0.28",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "pyjwt[crypto]>=2.9",
+    "typer>=0.12",
+    "uvicorn>=0.32",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=5.0",
+    "respx>=0.21",
+    "ruff>=0.7",
+]
+
+[project.scripts]
+mcp-sharepoint = "mcp_sharepoint.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mcp_sharepoint"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers -m 'not live'"
+markers = [
+    "unit: fast, isolated tests of a single module",
+    "integration: tests that exercise the assembled ASGI app / MCP protocol in-process",
+    "regression: the regression pack - contract snapshots, security matrix and end-to-end scenarios",
+    "live: tests against a real deployed server and tenant (opt-in, needs MCPSP_LIVE_* env vars)",
+]
+filterwarnings = [
+    "error::pytest.PytestUnraisableExceptionWarning",
+]
+
+[tool.coverage.run]
+source = ["mcp_sharepoint"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 85
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
+ignore = ["S101"]  # asserts are fine in tests
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S107"]  # fake secrets/tokens in tests
+"scripts/**" = ["S603", "S607"]
