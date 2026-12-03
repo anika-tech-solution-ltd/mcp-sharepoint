@@ -54,7 +54,7 @@ def call(tool: str, args: dict) -> dict:
 
 
 def test_health():
-    r = httpx.get(f"{URL}/healthz", timeout=30)
+    r = httpx.get(f"{URL}/health", timeout=30)
     assert r.status_code == 200 and r.json()["status"] == "ok"
 
 

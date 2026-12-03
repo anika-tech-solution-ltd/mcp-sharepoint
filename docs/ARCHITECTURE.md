@@ -7,7 +7,7 @@ MCP client (Claude Code, Claude, agents, test console)
 ┌───────────────────────────── Cloud Run: mcp-sharepoint ─────────────────────────────┐
 │ AllowlistMiddleware   Host allowlist · Origin allowlist (wildcard subdomains) · CORS  │
 │ SecurityHeaders       nosniff · no-referrer · DENY framing · CSP on /console          │
-│ ├─ /healthz           public liveness                                                  │
+│ ├─ /health(z)        public liveness                                                  │
 │ ├─ /console/          static test pages (optional)                                     │
 │ ├─ /.well-known/oauth-protected-resource/mcp   → points clients at Entra ID            │
 │ └─ /mcp               MCP Streamable HTTP (stateless, JSON responses)                  │

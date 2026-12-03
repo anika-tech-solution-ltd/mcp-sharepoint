@@ -30,7 +30,7 @@ class AllowlistMiddleware:
         *,
         allowed_origins: Iterable[str],
         allowed_hosts: Iterable[str] = (),
-        exempt_paths: Iterable[str] = ("/healthz",),
+        exempt_paths: Iterable[str] = ("/health", "/healthz"),
     ) -> None:
         self.app = app
         self.allowed_origins = list(allowed_origins)

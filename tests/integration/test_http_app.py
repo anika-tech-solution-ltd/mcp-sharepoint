@@ -13,8 +13,10 @@ from tests.integration.conftest import PUBLIC_URL, McpHttp, secured_settings
 pytestmark = pytest.mark.integration
 
 
-def test_health_is_public(secured_http):
-    r = secured_http.client.get("/healthz")
+@pytest.mark.parametrize("path", ["/health", "/healthz"])
+def test_health_is_public(secured_http, path):
+    # Cloud Run's front end swallows /healthz, so /health is the path used there.
+    r = secured_http.client.get(path)
     assert r.status_code == 200 and r.json()["status"] == "ok"
     assert r.headers["x-content-type-options"] == "nosniff"
 

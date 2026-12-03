@@ -10,6 +10,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 # shellcheck disable=SC1091
 source "$HERE/config.env"
 SA_EMAIL="${RUNTIME_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
 
 # Values contain commas, so use '@' as the gcloud list delimiter (the ^@^ prefix).
 env_vars() {
@@ -58,9 +59,19 @@ gcloud run deploy "$SERVICE_NAME" \
   --set-secrets "$SECRETS" \
   --quiet
 
-RUN_URL="$(gcloud run services describe "$SERVICE_NAME" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+# A service has two run.app URLs: the legacy hashed one (status.url) and the deterministic
+# <service>-<project number>.<region>.run.app. Allow both; prefer the deterministic one as public URL.
+LEGACY_URL="$(gcloud run services describe "$SERVICE_NAME" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+ALL_URLS="$(gcloud run services describe "$SERVICE_NAME" --project "$PROJECT_ID" --region "$REGION" \
+  --format='value(metadata.annotations."run.googleapis.com/urls")' | tr -d '[]" ' | tr ',' ' ')"
+RUN_URL="$LEGACY_URL"
+HOSTS=""
+for u in $LEGACY_URL $ALL_URLS; do
+  h="${u#https://}"
+  case ",${HOSTS}," in *",${h},"*) ;; *) HOSTS="${HOSTS:+${HOSTS},}${h}" ;; esac
+  case "$u" in *"-${PROJECT_NUMBER:-none}."*) RUN_URL="$u" ;; esac
+done
 PUBLIC_URL="${PUBLIC_BASE_URL:-$RUN_URL}"
-HOSTS="${RUN_URL#https://}"
 if [ -n "$PUBLIC_BASE_URL" ]; then HOSTS="${HOSTS},${PUBLIC_BASE_URL#https://}"; fi
 
 echo "==> Pinning public URL and Host allowlist (${HOSTS})"
@@ -71,7 +82,7 @@ cat <<EOF
 
 Deployed.
   MCP endpoint : ${PUBLIC_URL}/mcp
-  Health       : ${PUBLIC_URL}/healthz
+  Health       : ${PUBLIC_URL}/health
   Test console : ${PUBLIC_URL}/console/   (if ENABLE_CONSOLE=true)
 
 Smoke test:

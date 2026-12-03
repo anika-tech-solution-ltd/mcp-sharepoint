@@ -3,7 +3,8 @@
 Request path (outermost first):
     AllowlistMiddleware (Host + Origin allowlists, CORS)
       -> SecurityHeaders
-        -> /healthz                      (unauthenticated, for Cloud Run probes)
+        -> /health, /healthz             (unauthenticated liveness; Cloud Run reserves /healthz,
+                                          so use /health there)
         -> /console/...                  (static test pages, optional)
         -> /mcp                          (MCP Streamable HTTP; Entra bearer auth when enabled)
         -> /.well-known/oauth-protected-resource/...   (OAuth metadata for MCP clients)
@@ -207,7 +208,7 @@ def create_app(
             }
         )
 
-    routes: list[Route | Mount] = [Route("/healthz", healthz)]
+    routes: list[Route | Mount] = [Route("/health", healthz), Route("/healthz", healthz)]
     if settings.enable_console:
         routes += [
             Route("/console", lambda r: RedirectResponse("/console/")),
@@ -238,5 +239,5 @@ def create_app(
         SecurityHeaders(app),
         allowed_origins=_effective_origins(settings),
         allowed_hosts=settings.allowed_hosts,
-        exempt_paths={"/healthz"},
+        exempt_paths={"/health", "/healthz"},
     )
