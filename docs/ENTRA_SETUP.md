@@ -118,9 +118,14 @@ even obtain a token.
 
 ## 6. Getting a token for testing
 
-`scripts/get_token.py` uses the device-code flow, which needs a *public client*:
+`scripts/get_token.py` opens a browser sign-in (authorization code + PKCE), which needs a *public
+client* with a localhost redirect URI:
 
-**Authentication → Advanced settings → Allow public client flows = Yes**
+**Authentication → Add a platform → Mobile and desktop applications → custom redirect URI
+`http://localhost`**, and **Authentication → Advanced settings → Allow public client flows = Yes**.
+
+Tenants with *Security defaults* block the device-code flow (`AADSTS530035`), so it is only
+available as `--device-code` for tenants that allow it.
 
 ```bash
 python scripts/get_token.py --tenant <tenant-id> --client-id <client-id> \

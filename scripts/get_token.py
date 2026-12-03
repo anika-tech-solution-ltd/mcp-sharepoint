@@ -1,4 +1,9 @@
-"""Get an Entra ID access token for the MCP server API using the device-code flow.
+"""Get an Entra ID access token for the MCP server API.
+
+By default this opens your browser (authorization code + PKCE, redirect to http://localhost).
+The app registration needs a "Mobile and desktop applications" platform with the redirect URI
+http://localhost. Tenants with Security defaults block the device-code flow (AADSTS530035), so
+--device-code is only for tenants that allow it (e.g. a headless machine).
 
 Usage:
     python scripts/get_token.py --tenant <tenant-id> --client-id <public-client-app-id> \
@@ -8,7 +13,8 @@ The token is printed (or written to --out, which is git-ignored). Paste it into 
 console's Overview page, or export it as MCPSP_LIVE_TOKEN for scripts/smoke-test.
 
 --client-id is the app registration you sign in *through* (it must have "Allow public
-client flows" enabled and be pre-authorised for the scope). It can be the MCP API app
+client flows" enabled, and http://localhost as a mobile/desktop redirect URI for the
+browser sign-in). It can be the MCP API app
 itself - see docs/ENTRA_SETUP.md.
 """
 
@@ -29,6 +35,11 @@ def main() -> int:
     parser.add_argument("--client-id", default=os.environ.get("MCPSP_TOKEN_CLIENT_ID"))
     parser.add_argument("--scope", default=os.environ.get("MCPSP_TOKEN_SCOPE"))
     parser.add_argument("--out", help="write the token to this file instead of printing it")
+    parser.add_argument(
+        "--device-code",
+        action="store_true",
+        help="use the device-code flow instead of the browser (blocked by Security defaults)",
+    )
     args = parser.parse_args()
 
     missing = [n for n in ("tenant", "client_id", "scope") if not getattr(args, n)]
@@ -38,12 +49,17 @@ def main() -> int:
     app = msal.PublicClientApplication(
         args.client_id, authority=f"https://login.microsoftonline.com/{args.tenant}"
     )
-    flow = app.initiate_device_flow(scopes=[args.scope])
-    if "user_code" not in flow:
-        print(f"Could not start device flow: {flow.get('error_description', flow)}", file=sys.stderr)
-        return 1
-    print(flow["message"], file=sys.stderr)
-    result = app.acquire_token_by_device_flow(flow)
+    if args.device_code:
+        flow = app.initiate_device_flow(scopes=[args.scope])
+        if "user_code" not in flow:
+            error = flow.get("error_description", flow)
+            print(f"Could not start device flow: {error}", file=sys.stderr)
+            return 1
+        print(flow["message"], file=sys.stderr)
+        result = app.acquire_token_by_device_flow(flow)
+    else:
+        print("Opening your browser to sign in...", file=sys.stderr)
+        result = app.acquire_token_interactive(scopes=[args.scope], prompt="select_account")
     token = result.get("access_token")
     if not token:
         print(f"Sign-in failed: {result.get('error')}: {result.get('error_description')}", file=sys.stderr)

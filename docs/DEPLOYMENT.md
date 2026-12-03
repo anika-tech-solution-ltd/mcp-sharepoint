@@ -48,7 +48,8 @@ scripts/smoke-test.sh https://<service-url> token.txt
      and re-run.
    - `allUsers` refused by an organisation policy → see "Why `--allow-unauthenticated`?" below.
 4. Check: `https://<url>/health` answers (not `/healthz`: Cloud Run reserves paths ending in `z`) `{"status":"ok"}`; `/mcp` without a token answers 401.
-5. Token for testing (device-code sign-in as a staff user that holds the roles):
+5. Token for testing (browser sign-in as a staff user that holds the roles; needs the
+   `http://localhost` redirect URI from docs/ENTRA_SETUP.md section 6):
    `python scripts/get_token.py --tenant <tenant-id> --client-id <MCP app client id> --scope api://<MCP app client id>/access_as_user --out token.txt`.
    Tokens last about an hour.
 6. `scripts/smoke-test.sh https://<url> token.txt`, then the console (`/console/`, paste the token
