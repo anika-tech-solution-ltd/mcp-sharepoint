@@ -3,7 +3,11 @@
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased] — 0.1.0 MVP
+## [Unreleased]
+
+## [0.1.0] — 2026-12-03
+
+First release. Deployed to Google Cloud Run (europe-west2) and verified against the live tenant.
 
 ### Added
 - List writes for the conversion funnel's records:
@@ -37,6 +41,14 @@ All notable changes to this project are documented here. Format follows
   See docs/REGISTRATION.md.
 
 ### Fixed
+- Health check: `/health` added. Cloud Run's front end answers `/healthz` itself with a 404, so
+  that path never reached the server (it still works locally).
+- `scripts/gcp/deploy.sh` allowed only the legacy hashed run.app hostname; it now allows both
+  service URLs and uses `<service>-<project number>.<region>.run.app` as the public URL.
+- `scripts/get_token.py` signs in through the browser by default: tenants with Security defaults
+  block the device-code flow (`AADSTS530035`). `--device-code` keeps the old flow.
+- The live smoke test no longer depends on site search, which `Sites.Selected` refuses (403);
+  pass the site URL as the third argument of `scripts/smoke-test`.
 - `check-registration` reported staff emails as FAIL; it now looks them up and reports the
   registration rule as INFO. Tests no longer read the developer's `.env`.
 - `scripts/update-snapshots` had no effect: the test isolation fixture cleared its flag.
