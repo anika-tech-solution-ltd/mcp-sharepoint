@@ -1,0 +1,1943 @@
+{
+  "server": {
+    "name": "mcp-sharepoint"
+  },
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Look up a learner by email: whether a guest account exists, whether the invitation has been accepted, and their access to each managed site (https://contoso.sharepoint.com/sites/CourseCatalog, https://contoso.sharepoint.com/sites/Python101).",
+      "input_schema": {
+        "properties": {
+          "email": {
+            "description": "The learner's email address, e.g. 'asha@example.com'.",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "registration_find_guestArguments",
+        "type": "object"
+      },
+      "name": "registration_find_guest",
+      "output_schema": {
+        "$defs": {
+          "SiteAccess": {
+            "properties": {
+              "access": {
+                "description": "'read' (Visitors group) or 'none'.",
+                "title": "Access",
+                "type": "string"
+              },
+              "site_url": {
+                "title": "Site Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "site_url",
+              "access"
+            ],
+            "title": "SiteAccess",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "account_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Account Enabled"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "exists": {
+            "description": "True if a directory account with this email exists.",
+            "title": "Exists",
+            "type": "boolean"
+          },
+          "invitation_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "'PendingAcceptance' until the guest redeems the invitation, then 'Accepted'.",
+            "title": "Invitation State"
+          },
+          "sites": {
+            "description": "Access to each site this server manages.",
+            "items": {
+              "$ref": "#/$defs/SiteAccess"
+            },
+            "title": "Sites",
+            "type": "array"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "User Id"
+          },
+          "user_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "'Guest' or 'Member'.",
+            "title": "User Type"
+          }
+        },
+        "required": [
+          "email",
+          "exists"
+        ],
+        "title": "GuestStatus",
+        "type": "object"
+      },
+      "title": "Find guest"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Give an existing guest read access to a managed site (adds them to its Visitors group). Managed sites: https://contoso.sharepoint.com/sites/CourseCatalog, https://contoso.sharepoint.com/sites/Python101. Defaults to the catalog site. The guest must be invited first.",
+      "input_schema": {
+        "properties": {
+          "email": {
+            "description": "The learner's email address, e.g. 'asha@example.com'.",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "site_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A managed site URL. Omit for the catalog site.",
+            "title": "Site Url"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "registration_grant_site_accessArguments",
+        "type": "object"
+      },
+      "name": "registration_grant_site_access",
+      "output_schema": {
+        "properties": {
+          "access": {
+            "description": "Access after the call: 'read' or 'none'.",
+            "title": "Access",
+            "type": "string"
+          },
+          "changed": {
+            "description": "False if the guest already had (or already lacked) access.",
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "site_url": {
+            "title": "Site Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "site_url",
+          "access",
+          "changed"
+        ],
+        "title": "SiteAccessChange",
+        "type": "object"
+      },
+      "title": "Grant site access"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Create an external guest account for a learner and email them an invitation. If a guest with this email already exists it is returned unchanged (invited=false). Does not grant site access; use registration_onboard_learner for invite + catalog access.",
+      "input_schema": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Name shown in the directory and the invitation, e.g. 'Asha Patel'.",
+            "title": "Display Name"
+          },
+          "email": {
+            "description": "The learner's email address, e.g. 'asha@example.com'.",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "registration_invite_guestArguments",
+        "type": "object"
+      },
+      "name": "registration_invite_guest",
+      "output_schema": {
+        "$defs": {
+          "GuestStatus": {
+            "properties": {
+              "account_enabled": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Account Enabled"
+              },
+              "created": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "exists": {
+                "description": "True if a directory account with this email exists.",
+                "title": "Exists",
+                "type": "boolean"
+              },
+              "invitation_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "'PendingAcceptance' until the guest redeems the invitation, then 'Accepted'.",
+                "title": "Invitation State"
+              },
+              "sites": {
+                "description": "Access to each site this server manages.",
+                "items": {
+                  "$ref": "#/$defs/SiteAccess"
+                },
+                "title": "Sites",
+                "type": "array"
+              },
+              "user_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "User Id"
+              },
+              "user_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "'Guest' or 'Member'.",
+                "title": "User Type"
+              }
+            },
+            "required": [
+              "email",
+              "exists"
+            ],
+            "title": "GuestStatus",
+            "type": "object"
+          },
+          "SiteAccess": {
+            "properties": {
+              "access": {
+                "description": "'read' (Visitors group) or 'none'.",
+                "title": "Access",
+                "type": "string"
+              },
+              "site_url": {
+                "title": "Site Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "site_url",
+              "access"
+            ],
+            "title": "SiteAccess",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "guest": {
+            "$ref": "#/$defs/GuestStatus"
+          },
+          "invited": {
+            "description": "True if a new invitation was created; false if the guest existed.",
+            "title": "Invited",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "guest",
+          "invited"
+        ],
+        "title": "InviteResult",
+        "type": "object"
+      },
+      "title": "Invite guest"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Initial registration: invite the learner as a guest (if not already) and give them read access to the course catalog site (https://contoso.sharepoint.com/sites/CourseCatalog). Safe to repeat.",
+      "input_schema": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Name shown in the directory and the invitation, e.g. 'Asha Patel'.",
+            "title": "Display Name"
+          },
+          "email": {
+            "description": "The learner's email address, e.g. 'asha@example.com'.",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "registration_onboard_learnerArguments",
+        "type": "object"
+      },
+      "name": "registration_onboard_learner",
+      "output_schema": {
+        "$defs": {
+          "GuestStatus": {
+            "properties": {
+              "account_enabled": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Account Enabled"
+              },
+              "created": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "exists": {
+                "description": "True if a directory account with this email exists.",
+                "title": "Exists",
+                "type": "boolean"
+              },
+              "invitation_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "'PendingAcceptance' until the guest redeems the invitation, then 'Accepted'.",
+                "title": "Invitation State"
+              },
+              "sites": {
+                "description": "Access to each site this server manages.",
+                "items": {
+                  "$ref": "#/$defs/SiteAccess"
+                },
+                "title": "Sites",
+                "type": "array"
+              },
+              "user_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "User Id"
+              },
+              "user_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "'Guest' or 'Member'.",
+                "title": "User Type"
+              }
+            },
+            "required": [
+              "email",
+              "exists"
+            ],
+            "title": "GuestStatus",
+            "type": "object"
+          },
+          "SiteAccess": {
+            "properties": {
+              "access": {
+                "description": "'read' (Visitors group) or 'none'.",
+                "title": "Access",
+                "type": "string"
+              },
+              "site_url": {
+                "title": "Site Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "site_url",
+              "access"
+            ],
+            "title": "SiteAccess",
+            "type": "object"
+          },
+          "SiteAccessChange": {
+            "properties": {
+              "access": {
+                "description": "Access after the call: 'read' or 'none'.",
+                "title": "Access",
+                "type": "string"
+              },
+              "changed": {
+                "description": "False if the guest already had (or already lacked) access.",
+                "title": "Changed",
+                "type": "boolean"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "site_url": {
+                "title": "Site Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "email",
+              "site_url",
+              "access",
+              "changed"
+            ],
+            "title": "SiteAccessChange",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "granted": {
+            "$ref": "#/$defs/SiteAccessChange"
+          },
+          "guest": {
+            "$ref": "#/$defs/GuestStatus"
+          },
+          "invited": {
+            "title": "Invited",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "guest",
+          "invited",
+          "granted"
+        ],
+        "title": "OnboardResult",
+        "type": "object"
+      },
+      "title": "Onboard learner"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Remove a guest's read access to a managed site (removes them from its Visitors group). The guest account itself is kept.",
+      "input_schema": {
+        "properties": {
+          "email": {
+            "description": "The learner's email address, e.g. 'asha@example.com'.",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "site_url": {
+            "description": "A managed site URL: https://contoso.sharepoint.com/sites/CourseCatalog, https://contoso.sharepoint.com/sites/Python101.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Site Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "site_url"
+        ],
+        "title": "registration_revoke_site_accessArguments",
+        "type": "object"
+      },
+      "name": "registration_revoke_site_access",
+      "output_schema": {
+        "properties": {
+          "access": {
+            "description": "Access after the call: 'read' or 'none'.",
+            "title": "Access",
+            "type": "string"
+          },
+          "changed": {
+            "description": "False if the guest already had (or already lacked) access.",
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "site_url": {
+            "title": "Site Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "site_url",
+          "access",
+          "changed"
+        ],
+        "title": "SiteAccessChange",
+        "type": "object"
+      },
+      "title": "Revoke site access"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Add a new item to a SharePoint list on a writable site (https://contoso.sharepoint.com/sites/Academy). Returns the new item with its id and etag. Not idempotent: calling twice creates two items, unless a column is unique in the list: then the second call fails with error code conflict (never retried), which makes a unique column a safe first-writer-wins claim.",
+      "input_schema": {
+        "properties": {
+          "fields": {
+            "additionalProperties": true,
+            "description": "Column internal name -> value, e.g. {\"Title\": \"Asha Patel\", \"Email\": \"asha@example.com\", \"Status\": \"Registered\"}. Use sharepoint_list_items to see a list's internal names; on a site with a records schema only that schema's columns and value types are accepted. Values: text, number, true/false, null, ISO dates as text ('2026-12-02T10:00:00Z'), or a list for multi-choice. Lookup/person columns: '<Column>LookupId': <id>. Multi-value columns also need '<Column>@odata.type': 'Collection(Edm.String)' (or Edm.Int32 for lookup ids).",
+            "title": "Fields",
+            "type": "object"
+          },
+          "list": {
+            "description": "The list: its title, e.g. 'Registrations', or its id (GUID).",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "List",
+            "type": "string"
+          },
+          "site_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A writable site URL: https://contoso.sharepoint.com/sites/Academy. Omit for https://contoso.sharepoint.com/sites/Academy.",
+            "title": "Site Url"
+          }
+        },
+        "required": [
+          "list",
+          "fields"
+        ],
+        "title": "sharepoint_create_itemArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_create_item",
+      "output_schema": {
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content Type"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created By"
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Version tag of the item. Pass it to sharepoint_update_item / sharepoint_delete_item as etag; it changes on every update.",
+            "title": "Etag"
+          },
+          "fields": {
+            "additionalProperties": true,
+            "description": "Column internal name -> value",
+            "title": "Fields",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Modified"
+          },
+          "last_modified_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Modified By"
+          },
+          "web_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Web Url"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ListItem",
+        "type": "object"
+      },
+      "title": "Create list item"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Delete a list item on a writable site. Only in these lists: Registrations; any other list fails with error code forbidden. Deleting an item that no longer exists returns deleted=false. Treat deletes as permanent.",
+      "input_schema": {
+        "properties": {
+          "etag": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional: the item's etag. When given, the delete fails with preconditionFailed if the item changed since that read.",
+            "title": "Etag"
+          },
+          "item_id": {
+            "description": "Numeric list item id, e.g. '42'.",
+            "pattern": "^\\d{1,10}$",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "list": {
+            "description": "The list: its title, e.g. 'Registrations', or its id (GUID).",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "List",
+            "type": "string"
+          },
+          "site_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A writable site URL: https://contoso.sharepoint.com/sites/Academy. Omit for https://contoso.sharepoint.com/sites/Academy.",
+            "title": "Site Url"
+          }
+        },
+        "required": [
+          "list",
+          "item_id"
+        ],
+        "title": "sharepoint_delete_itemArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_delete_item",
+      "output_schema": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "list": {
+            "title": "List",
+            "type": "string"
+          },
+          "site_url": {
+            "title": "Site Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_url",
+          "list",
+          "item_id",
+          "deleted"
+        ],
+        "title": "ItemDeleted",
+        "type": "object"
+      },
+      "title": "Delete list item"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Read a single SharePoint list item, with all its column values.",
+      "input_schema": {
+        "properties": {
+          "item_id": {
+            "description": "Numeric list item id, e.g. '42'.",
+            "pattern": "^\\d{1,10}$",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "list": {
+            "description": "The list or library: its id (GUID) or its title, e.g. 'Documents'.",
+            "minLength": 1,
+            "title": "List",
+            "type": "string"
+          },
+          "site": {
+            "description": "The site: 'root' for the tenant home site, a Graph site id ('contoso.sharepoint.com,<guid>,<guid>') or a SharePoint URL ('https://contoso.sharepoint.com/sites/hr').",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Site",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site",
+          "list",
+          "item_id"
+        ],
+        "title": "sharepoint_get_itemArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_get_item",
+      "output_schema": {
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content Type"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created By"
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Version tag of the item. Pass it to sharepoint_update_item / sharepoint_delete_item as etag; it changes on every update.",
+            "title": "Etag"
+          },
+          "fields": {
+            "additionalProperties": true,
+            "description": "Column internal name -> value",
+            "title": "Fields",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Modified"
+          },
+          "last_modified_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Modified By"
+          },
+          "web_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Web Url"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ListItem",
+        "type": "object"
+      },
+      "title": "Get list item"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Get metadata for one SharePoint site (title, URL, description, dates).",
+      "input_schema": {
+        "properties": {
+          "site": {
+            "description": "The site: 'root' for the tenant home site, a Graph site id ('contoso.sharepoint.com,<guid>,<guid>') or a SharePoint URL ('https://contoso.sharepoint.com/sites/hr').",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Site",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site"
+        ],
+        "title": "sharepoint_get_siteArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_get_site",
+      "output_schema": {
+        "properties": {
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Display Name"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Hostname"
+          },
+          "id": {
+            "description": "Graph site id: '{hostname},{site-collection-guid},{web-guid}'",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_personal_site": {
+            "default": false,
+            "title": "Is Personal Site",
+            "type": "boolean"
+          },
+          "is_root": {
+            "default": false,
+            "title": "Is Root",
+            "type": "boolean"
+          },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Modified"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "web_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Web Url"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "SiteDetail",
+        "type": "object"
+      },
+      "title": "Get SharePoint site"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Read items from a SharePoint list or library, with optional OData filter and ordering on columns, e.g. filter=\"fields/Status eq 'Published'\", order_by='fields/Modified desc'. Use 'fields' to return only specific columns (internal names).",
+      "input_schema": {
+        "properties": {
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Column internal names to return.",
+            "title": "Fields"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "OData $filter on fields/<Column>.",
+            "title": "Filter"
+          },
+          "list": {
+            "description": "The list or library: its id (GUID) or its title, e.g. 'Documents'.",
+            "minLength": 1,
+            "title": "List",
+            "type": "string"
+          },
+          "order_by": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "OData $orderby, e.g. 'fields/Title asc'.",
+            "title": "Order By"
+          },
+          "page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Opaque token from a previous call's next_page_token. Omit for the first page.",
+            "title": "Page Token"
+          },
+          "site": {
+            "description": "The site: 'root' for the tenant home site, a Graph site id ('contoso.sharepoint.com,<guid>,<guid>') or a SharePoint URL ('https://contoso.sharepoint.com/sites/hr').",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Site",
+            "type": "string"
+          },
+          "top": {
+            "default": 25,
+            "description": "Page size (1-200).",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Top",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "site",
+          "list"
+        ],
+        "title": "sharepoint_list_itemsArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_list_items",
+      "output_schema": {
+        "$defs": {
+          "ListItem": {
+            "properties": {
+              "content_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Content Type"
+              },
+              "created": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created"
+              },
+              "created_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created By"
+              },
+              "etag": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Version tag of the item. Pass it to sharepoint_update_item / sharepoint_delete_item as etag; it changes on every update.",
+                "title": "Etag"
+              },
+              "fields": {
+                "additionalProperties": true,
+                "description": "Column internal name -> value",
+                "title": "Fields",
+                "type": "object"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "last_modified": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Modified"
+              },
+              "last_modified_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Modified By"
+              },
+              "web_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Web Url"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "title": "ListItem",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "list_id": {
+            "title": "List Id",
+            "type": "string"
+          },
+          "next_page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Page Token"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_id",
+          "list_id",
+          "items"
+        ],
+        "title": "ItemsPage",
+        "type": "object"
+      },
+      "title": "Query list items"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "List the lists and document libraries in a SharePoint site.",
+      "input_schema": {
+        "properties": {
+          "include_hidden": {
+            "default": false,
+            "description": "Include hidden/system lists.",
+            "title": "Include Hidden",
+            "type": "boolean"
+          },
+          "page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Opaque token from a previous call's next_page_token. Omit for the first page.",
+            "title": "Page Token"
+          },
+          "site": {
+            "description": "The site: 'root' for the tenant home site, a Graph site id ('contoso.sharepoint.com,<guid>,<guid>') or a SharePoint URL ('https://contoso.sharepoint.com/sites/hr').",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Site",
+            "type": "string"
+          },
+          "top": {
+            "default": 100,
+            "description": "Page size (1-200).",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Top",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "site"
+        ],
+        "title": "sharepoint_list_listsArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_list_lists",
+      "output_schema": {
+        "$defs": {
+          "ListSummary": {
+            "properties": {
+              "created": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Description"
+              },
+              "display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Display Name"
+              },
+              "hidden": {
+                "default": false,
+                "title": "Hidden",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "is_document_library": {
+                "default": false,
+                "title": "Is Document Library",
+                "type": "boolean"
+              },
+              "last_modified": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Modified"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name"
+              },
+              "template": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "e.g. genericList, documentLibrary, events",
+                "title": "Template"
+              },
+              "web_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Web Url"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "title": "ListSummary",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "lists": {
+            "items": {
+              "$ref": "#/$defs/ListSummary"
+            },
+            "title": "Lists",
+            "type": "array"
+          },
+          "next_page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Page Token"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_id",
+          "lists"
+        ],
+        "title": "ListsPage",
+        "type": "object"
+      },
+      "title": "List lists and libraries"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "description": "Search the SharePoint sites the server can access. Use search='*' to list all. Returns site ids to pass to the other sharepoint_* tools.",
+      "input_schema": {
+        "properties": {
+          "page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Opaque token from a previous call's next_page_token. Omit for the first page.",
+            "title": "Page Token"
+          },
+          "search": {
+            "default": "*",
+            "description": "Keyword to match site names; '*' for all.",
+            "maxLength": 255,
+            "title": "Search",
+            "type": "string"
+          },
+          "top": {
+            "default": 25,
+            "description": "Page size (1-200).",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Top",
+            "type": "integer"
+          }
+        },
+        "title": "sharepoint_list_sitesArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_list_sites",
+      "output_schema": {
+        "$defs": {
+          "SiteSummary": {
+            "properties": {
+              "created": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Created"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Description"
+              },
+              "display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Display Name"
+              },
+              "id": {
+                "description": "Graph site id: '{hostname},{site-collection-guid},{web-guid}'",
+                "title": "Id",
+                "type": "string"
+              },
+              "last_modified": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Modified"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name"
+              },
+              "web_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Web Url"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "title": "SiteSummary",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "next_page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Pass back as page_token to fetch the next page. Absent on the last page.",
+            "title": "Next Page Token"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/$defs/SiteSummary"
+            },
+            "title": "Sites",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sites"
+        ],
+        "title": "SitesPage",
+        "type": "object"
+      },
+      "title": "List SharePoint sites"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Change column values of an existing list item on a writable site, if it is unchanged since you read it (etag, sent as If-Match; otherwise error code preconditionFailed). Only the columns given change; null clears one. Returns the updated item with its new etag.",
+      "input_schema": {
+        "properties": {
+          "etag": {
+            "description": "The item's etag from your last read (sharepoint_get_item / _list_items) or write. Sent as If-Match: if the item changed since, the call fails with preconditionFailed; read it again and retry.",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Etag",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": true,
+            "description": "Column internal name -> value, e.g. {\"Title\": \"Asha Patel\", \"Email\": \"asha@example.com\", \"Status\": \"Registered\"}. Use sharepoint_list_items to see a list's internal names; on a site with a records schema only that schema's columns and value types are accepted. Values: text, number, true/false, null, ISO dates as text ('2026-12-02T10:00:00Z'), or a list for multi-choice. Lookup/person columns: '<Column>LookupId': <id>. Multi-value columns also need '<Column>@odata.type': 'Collection(Edm.String)' (or Edm.Int32 for lookup ids).",
+            "title": "Fields",
+            "type": "object"
+          },
+          "item_id": {
+            "description": "Numeric list item id, e.g. '42'.",
+            "pattern": "^\\d{1,10}$",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "list": {
+            "description": "The list: its title, e.g. 'Registrations', or its id (GUID).",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "List",
+            "type": "string"
+          },
+          "site_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A writable site URL: https://contoso.sharepoint.com/sites/Academy. Omit for https://contoso.sharepoint.com/sites/Academy.",
+            "title": "Site Url"
+          }
+        },
+        "required": [
+          "list",
+          "item_id",
+          "etag",
+          "fields"
+        ],
+        "title": "sharepoint_update_itemArguments",
+        "type": "object"
+      },
+      "name": "sharepoint_update_item",
+      "output_schema": {
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content Type"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created By"
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Version tag of the item. Pass it to sharepoint_update_item / sharepoint_delete_item as etag; it changes on every update.",
+            "title": "Etag"
+          },
+          "fields": {
+            "additionalProperties": true,
+            "description": "Column internal name -> value",
+            "title": "Fields",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Modified"
+          },
+          "last_modified_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Modified By"
+          },
+          "web_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Web Url"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ListItem",
+        "type": "object"
+      },
+      "title": "Update list item"
+    }
+  ]
+}

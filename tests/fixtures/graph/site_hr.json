@@ -1,0 +1,12 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites/$entity",
+  "createdDateTime": "2025-01-15T10:00:00Z",
+  "description": "Policies, onboarding and people news",
+  "id": "contoso.sharepoint.com,22222222-2222-2222-2222-222222222222,bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+  "lastModifiedDateTime": "2026-11-01T09:00:00Z",
+  "name": "hr",
+  "webUrl": "https://contoso.sharepoint.com/sites/hr",
+  "displayName": "Human Resources",
+  "isPersonalSite": false,
+  "siteCollection": { "hostname": "contoso.sharepoint.com" }
+}

@@ -1,0 +1,345 @@
+{
+  "$comment": "SharePoint lists for /sites/AnikaTechAcademy. Source of truth for Provision-AcademyLists.ps1 and the MCP server's field allowlists. Internal names are PascalCase of the backend property (backend/domain/types.ts); tests/unit/sharepoint-schema.test.ts keeps them in step. Every entity list also gets RecordId (GUID, unique), CreatedUtc and UpdatedUtc. 'planned' = designed (docs/registration-validation.md, CLAUDE.md §6) but not yet written by the code.",
+  "schemaVersion": "2026-12-02",
+  "lists": [
+    {
+      "title": "Contacts",
+      "entity": "Contact",
+      "fields": [
+        { "name": "EmailNormalized", "type": "Text", "indexed": true, "unique": true },
+        { "name": "DisplayName", "type": "Text" },
+        { "name": "CountrySelfDeclared", "type": "Text", "indexed": true },
+        { "name": "TimeZone", "type": "Text" },
+        { "name": "OptionalPhone", "type": "Text", "displayName": "Mobile (E.164)" },
+        { "name": "Status", "type": "Choice", "choices": ["Active", "Suppressed", "Deleted"], "indexed": true },
+        { "name": "ShopifyCustomerId", "type": "Text", "indexed": true, "planned": true },
+        { "name": "PhoneCountry", "type": "Text", "planned": true },
+        { "name": "PhoneVerified", "type": "Boolean", "planned": true },
+        { "name": "PhoneVerifiedUtc", "type": "DateTime", "planned": true }
+      ],
+      "defaultViewFields": ["DisplayName", "EmailNormalized", "CountrySelfDeclared", "Status", "PhoneVerified", "CreatedUtc"]
+    },
+    {
+      "title": "Leads",
+      "entity": "Lead",
+      "fields": [
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "CampaignId", "type": "Text", "indexed": true },
+        { "name": "CourseId", "type": "Text", "indexed": true },
+        { "name": "ExperienceLevel", "type": "Text" },
+        { "name": "LifecycleStatus", "type": "Choice", "choices": ["Registered", "Qualified", "Assessed", "OfferIssued", "Enrolled", "Completed", "ClosedLost", "Withdrawn", "Refunded"], "indexed": true },
+        { "name": "AssessmentStatus", "type": "Choice", "choices": ["NotStarted", "Invited", "Completed"], "indexed": true },
+        { "name": "InterestsJson", "type": "Note" },
+        { "name": "BookingStatus", "type": "Choice", "choices": ["None", "Booked", "Attended", "NoShow", "Cancelled"], "indexed": true },
+        { "name": "PaymentStatus", "type": "Choice", "choices": ["None", "Paid", "Refunded", "PartiallyRefunded"] },
+        { "name": "Owner", "type": "Text" },
+        { "name": "NextActionUtc", "type": "DateTime", "indexed": true },
+        { "name": "Journey", "type": "Choice", "choices": ["starter_course", "skills_check"], "indexed": true, "planned": true },
+        { "name": "SkillsCheckCode", "type": "Text", "planned": true }
+      ],
+      "defaultViewFields": ["ContactId", "CourseId", "Journey", "LifecycleStatus", "AssessmentStatus", "BookingStatus", "PaymentStatus", "NextActionUtc", "CreatedUtc"],
+      "views": [
+        { "title": "New leads", "filter": { "field": "LifecycleStatus", "eq": "Registered" }, "orderBy": "CreatedUtc", "descending": true },
+        { "title": "Awaiting assessment", "filter": { "field": "AssessmentStatus", "eq": "Invited" }, "orderBy": "CreatedUtc", "descending": true },
+        { "title": "Consultation follow-up", "filter": { "field": "BookingStatus", "in": ["Booked", "NoShow"] }, "orderBy": "NextActionUtc" },
+        { "title": "Pending enrolment", "filter": { "field": "LifecycleStatus", "eq": "OfferIssued" }, "orderBy": "NextActionUtc" }
+      ]
+    },
+    {
+      "title": "ConsentRecords",
+      "entity": "ConsentRecord",
+      "fields": [
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "Channel", "type": "Choice", "choices": ["email", "whatsapp"] },
+        { "name": "Purpose", "type": "Choice", "choices": ["service", "marketing"] },
+        { "name": "Granted", "type": "Boolean" },
+        { "name": "NoticeVersion", "type": "Text" },
+        { "name": "Source", "type": "Text" },
+        { "name": "RecordedUtc", "type": "DateTime" },
+        { "name": "EvidenceRef", "type": "Text" },
+        { "name": "WithdrawnUtc", "type": "DateTime" }
+      ],
+      "defaultViewFields": ["ContactId", "Channel", "Purpose", "Granted", "NoticeVersion", "Source", "RecordedUtc", "WithdrawnUtc"]
+    },
+    {
+      "title": "Campaigns",
+      "entity": "Campaign",
+      "fields": [
+        { "name": "CampaignCode", "type": "Text", "indexed": true, "unique": true },
+        { "name": "Source", "type": "Text" },
+        { "name": "PartnerId", "type": "Text" },
+        { "name": "CourseId", "type": "Text" },
+        { "name": "StartUtc", "type": "DateTime" },
+        { "name": "EndUtc", "type": "DateTime" },
+        { "name": "Status", "type": "Choice", "choices": ["Draft", "Active", "Closed"], "indexed": true },
+        { "name": "ApprovedLandingUrl", "type": "Text" }
+      ],
+      "defaultViewFields": ["CampaignCode", "Source", "Status", "StartUtc", "EndUtc", "ApprovedLandingUrl"]
+    },
+    {
+      "title": "Courses",
+      "entity": "Course",
+      "$comment": "Read-only mirror of Shopify (the source of truth, CRS-12), written by the sync. Never edit by hand.",
+      "fields": [
+        { "name": "CourseCode", "type": "Text", "indexed": true, "unique": true },
+        { "name": "Title", "type": "Text", "property": "title", "builtin": true },
+        { "name": "Certification", "type": "Text" },
+        { "name": "CourseDescription", "type": "Note", "property": "description", "displayName": "Description" },
+        { "name": "CurriculumVersion", "type": "Text" },
+        { "name": "Pathway", "type": "Choice", "choices": ["data", "cloud", "productivity", "ai"] },
+        { "name": "Tier", "type": "Choice", "choices": ["starter", "professional"], "indexed": true },
+        { "name": "Format", "type": "Choice", "choices": ["recorded_plus_live", "live_cohort", "download"] },
+        { "name": "HandsOn", "type": "Choice", "choices": ["full", "partial", "demo"] },
+        { "name": "Prerequisites", "type": "Note" },
+        { "name": "TotalHours", "type": "Number", "decimals": 2 },
+        { "name": "AccessDays", "type": "Number" },
+        { "name": "AiQuota", "type": "Number" },
+        { "name": "ProductUrl", "type": "Text" },
+        { "name": "MaterialsUrl", "type": "Text" },
+        { "name": "ShopifyProductRef", "type": "Text", "indexed": true },
+        { "name": "Status", "type": "Choice", "choices": ["Draft", "Published", "Retired"], "indexed": true }
+      ],
+      "defaultViewFields": ["CourseCode", "Title", "Tier", "Pathway", "Status", "ShopifyProductRef"]
+    },
+    {
+      "title": "CourseBatches",
+      "entity": "CourseBatch",
+      "$comment": "Cohort operations (go/no-go, joining details). Dates and capacity are mirrored from Shopify variants.",
+      "fields": [
+        { "name": "CohortCode", "type": "Text", "indexed": true, "unique": true },
+        { "name": "CourseId", "type": "Text", "indexed": true },
+        { "name": "SessionsJson", "type": "Note" },
+        { "name": "MinSeats", "type": "Number" },
+        { "name": "DecisionUtc", "type": "DateTime", "indexed": true },
+        { "name": "JoinInfo", "type": "Note" },
+        { "name": "StartUtc", "type": "DateTime", "indexed": true },
+        { "name": "EndUtc", "type": "DateTime" },
+        { "name": "TimeZone", "type": "Text" },
+        { "name": "Schedule", "type": "Note" },
+        { "name": "Instructor", "type": "Text" },
+        { "name": "Capacity", "type": "Number" },
+        { "name": "Status", "type": "Choice", "choices": ["Draft", "Open", "Confirmed", "Cancelled", "Completed"], "indexed": true },
+        { "name": "ShopifyVariantRefs", "type": "Note" }
+      ],
+      "defaultViewFields": ["CohortCode", "CourseId", "Status", "StartUtc", "DecisionUtc", "MinSeats", "Capacity", "Instructor"]
+    },
+    {
+      "title": "AssessmentAttempts",
+      "entity": "AssessmentAttempt",
+      "fields": [
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "CourseId", "type": "Text" },
+        { "name": "AssessmentVersion", "type": "Text" },
+        { "name": "SubmittedAnswersJson", "type": "Note" },
+        { "name": "Score", "type": "Number" },
+        { "name": "MaxScore", "type": "Number" },
+        { "name": "DomainScoresJson", "type": "Note" },
+        { "name": "Band", "type": "Text" },
+        { "name": "Status", "type": "Choice", "choices": ["Scored", "ReportReady", "ReportFailed"], "indexed": true },
+        { "name": "ReportRef", "type": "Text" }
+      ],
+      "defaultViewFields": ["ContactId", "AssessmentVersion", "Score", "MaxScore", "Band", "Status", "CreatedUtc"]
+    },
+    {
+      "title": "LearningRoadmaps",
+      "entity": "LearningRoadmap",
+      "fields": [
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "AttemptId", "type": "Text", "indexed": true },
+        { "name": "CourseId", "type": "Text" },
+        { "name": "RoadmapVersion", "type": "Text" },
+        { "name": "ContentJson", "type": "Note" },
+        { "name": "ModelVersion", "type": "Text" },
+        { "name": "Status", "type": "Choice", "choices": ["Ready", "NeedsReview"], "indexed": true }
+      ],
+      "defaultViewFields": ["ContactId", "AttemptId", "RoadmapVersion", "ModelVersion", "Status", "CreatedUtc"]
+    },
+    {
+      "title": "Bookings",
+      "entity": "Booking",
+      "fields": [
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "ServiceId", "type": "Text" },
+        { "name": "ProviderBookingId", "type": "Text", "indexed": true },
+        { "name": "StartUtc", "type": "DateTime", "indexed": true },
+        { "name": "EndUtc", "type": "DateTime" },
+        { "name": "AttendeeTimeZone", "type": "Text" },
+        { "name": "Status", "type": "Choice", "choices": ["Confirmed", "Cancelled", "Attended", "NoShow"], "indexed": true }
+      ],
+      "defaultViewFields": ["ContactId", "ServiceId", "StartUtc", "AttendeeTimeZone", "Status"]
+    },
+    {
+      "title": "Enrolments",
+      "entity": "Enrolment",
+      "fields": [
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "CourseId", "type": "Text", "indexed": true },
+        { "name": "BatchId", "type": "Text", "indexed": true },
+        { "name": "ShopifyOrderId", "type": "Text", "indexed": true },
+        { "name": "LineItemId", "type": "Text", "indexed": true },
+        { "name": "PaymentStatus", "type": "Choice", "choices": ["Paid", "Refunded", "PartiallyRefunded"] },
+        { "name": "AmountMinor", "type": "Number", "displayName": "Amount (minor units)" },
+        { "name": "RefundedMinor", "type": "Number", "displayName": "Refunded (minor units)" },
+        { "name": "Currency", "type": "Text" },
+        { "name": "EnrolmentStatus", "type": "Choice", "choices": ["Enrolled", "CapacityReview", "Cancelled", "Refunded", "Completed"], "indexed": true }
+      ],
+      "defaultViewFields": ["ContactId", "CourseId", "BatchId", "ShopifyOrderId", "PaymentStatus", "AmountMinor", "Currency", "EnrolmentStatus"],
+      "views": [
+        { "title": "Paid cohort", "filter": { "field": "EnrolmentStatus", "eq": "Enrolled" }, "orderBy": "BatchId" },
+        { "title": "Capacity review", "filter": { "field": "EnrolmentStatus", "eq": "CapacityReview" }, "orderBy": "CreatedUtc" }
+      ]
+    },
+    {
+      "title": "Entitlements",
+      "entity": "Entitlement",
+      "fields": [
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "CourseId", "type": "Text" },
+        { "name": "BatchId", "type": "Text" },
+        { "name": "EnrolmentId", "type": "Text", "indexed": true },
+        { "name": "ValidFromUtc", "type": "DateTime" },
+        { "name": "ValidToUtc", "type": "DateTime", "indexed": true },
+        { "name": "LiveSessions", "type": "Number" },
+        { "name": "AiQuota", "type": "Number" },
+        { "name": "Status", "type": "Choice", "choices": ["Active", "Revoked"], "indexed": true },
+        { "name": "RevokedReason", "type": "Text" }
+      ],
+      "defaultViewFields": ["ContactId", "CourseId", "EnrolmentId", "ValidFromUtc", "ValidToUtc", "Status"]
+    },
+    {
+      "title": "Certificates",
+      "entity": "Certificate",
+      "fields": [
+        { "name": "Code", "type": "Text", "indexed": true, "unique": true },
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "CourseId", "type": "Text" },
+        { "name": "EnrolmentId", "type": "Text", "indexed": true },
+        { "name": "LearnerName", "type": "Text" },
+        { "name": "CourseTitle", "type": "Text" },
+        { "name": "IssuedUtc", "type": "DateTime" },
+        { "name": "PublicVerification", "type": "Boolean" }
+      ],
+      "defaultViewFields": ["Code", "LearnerName", "CourseTitle", "IssuedUtc", "PublicVerification"]
+    },
+    {
+      "title": "Communications",
+      "entity": "Communication",
+      "fields": [
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "Purpose", "type": "Choice", "choices": ["service", "marketing"] },
+        { "name": "Channel", "type": "Choice", "choices": ["email", "whatsapp"] },
+        { "name": "TemplateId", "type": "Text" },
+        { "name": "TemplateVersion", "type": "Text" },
+        { "name": "MessageRef", "type": "Text" },
+        { "name": "Status", "type": "Choice", "choices": ["Sent", "DryRun", "Blocked", "Failed"], "indexed": true },
+        { "name": "BlockReason", "type": "Text" },
+        { "name": "SentUtc", "type": "DateTime" },
+        { "name": "IdempotencyKey", "type": "Text", "indexed": true, "unique": true }
+      ],
+      "defaultViewFields": ["ContactId", "TemplateId", "Purpose", "Channel", "Status", "BlockReason", "SentUtc"],
+      "views": [
+        { "title": "Failed or blocked", "filter": { "field": "Status", "in": ["Failed", "Blocked"] }, "orderBy": "CreatedUtc", "descending": true }
+      ]
+    },
+    {
+      "title": "Suppressions",
+      "entity": "Suppression",
+      "fields": [
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "Channel", "type": "Choice", "choices": ["email", "whatsapp", "all"] },
+        { "name": "Purpose", "type": "Choice", "choices": ["service", "marketing", "all"] },
+        { "name": "Reason", "type": "Choice", "choices": ["opt_out", "bounce", "complaint", "operator"] }
+      ],
+      "defaultViewFields": ["ContactId", "Channel", "Purpose", "Reason", "CreatedUtc"],
+      "views": [
+        { "title": "Suppressed contacts", "orderBy": "CreatedUtc", "descending": true }
+      ]
+    },
+    {
+      "title": "ReviewItems",
+      "entity": "ReviewItem",
+      "fields": [
+        { "name": "Kind", "type": "Choice", "choices": ["shopify_mismatch", "capacity_conflict", "refund_without_enrolment", "report_needs_review", "refund_required"] },
+        { "name": "RefId", "type": "Text", "indexed": true },
+        { "name": "Detail", "type": "Note" },
+        { "name": "Status", "type": "Choice", "choices": ["Open", "Resolved"], "indexed": true }
+      ],
+      "defaultViewFields": ["Kind", "RefId", "Detail", "Status", "CreatedUtc"],
+      "views": [
+        { "title": "Failed integrations and reviews", "filter": { "field": "Status", "eq": "Open" }, "orderBy": "CreatedUtc", "descending": true }
+      ]
+    },
+    {
+      "title": "FunnelEvents",
+      "entity": "FunnelEvent",
+      "fields": [
+        { "name": "EventType", "type": "Choice", "choices": ["registration", "assessment_invited", "assessment_completed", "report_delivered", "booking_created", "booking_attended", "offer_issued", "paid_order", "refund", "enrolment", "consent_withdrawn"], "indexed": true },
+        { "name": "ContactId", "type": "Text", "indexed": true },
+        { "name": "CampaignCode", "type": "Text", "indexed": true },
+        { "name": "CountrySelfDeclared", "type": "Text" },
+        { "name": "AmountMinor", "type": "Number", "displayName": "Amount (minor units)" },
+        { "name": "Currency", "type": "Text" },
+        { "name": "DedupKey", "type": "Text", "indexed": true, "unique": true },
+        { "name": "OccurredUtc", "type": "DateTime", "indexed": true }
+      ],
+      "defaultViewFields": ["EventType", "ContactId", "CampaignCode", "CountrySelfDeclared", "AmountMinor", "Currency", "OccurredUtc"]
+    },
+    {
+      "title": "AgentAuditLog",
+      "entity": "AuditEntry",
+      "fields": [
+        { "name": "CorrelationId", "type": "Text", "indexed": true },
+        { "name": "Actor", "type": "Text" },
+        { "name": "Action", "type": "Text", "indexed": true },
+        { "name": "TargetId", "type": "Text", "indexed": true },
+        { "name": "Outcome", "type": "Choice", "choices": ["ok", "rejected", "error"], "indexed": true },
+        { "name": "Detail", "type": "Note" },
+        { "name": "AgentRole", "type": "Text", "planned": true },
+        { "name": "ToolName", "type": "Text", "planned": true },
+        { "name": "LatencyMs", "type": "Number", "planned": true },
+        { "name": "TokenUsage", "type": "Number", "planned": true },
+        { "name": "PromptVersion", "type": "Text", "planned": true }
+      ],
+      "defaultViewFields": ["CorrelationId", "Actor", "Action", "TargetId", "Outcome", "CreatedUtc"]
+    },
+    {
+      "title": "IdempotencyClaims",
+      "store": "idempotency",
+      "standardFields": false,
+      "hidden": true,
+      "$comment": "Atomic first-writer-wins claims: creating an item with an existing ClaimKey fails because the column is unique.",
+      "fields": [
+        { "name": "ClaimKey", "type": "Text", "indexed": true, "unique": true, "required": true },
+        { "name": "Value", "type": "Note" },
+        { "name": "CreatedUtc", "type": "DateTime", "indexed": true }
+      ],
+      "defaultViewFields": ["ClaimKey", "CreatedUtc"]
+    },
+    {
+      "title": "SeatReservations",
+      "store": "capacity",
+      "standardFields": false,
+      "hidden": true,
+      "$comment": "One item per held seat. SeatKey = '<batchId>:<holderKey>' (unique) stops double reservations.",
+      "fields": [
+        { "name": "SeatKey", "type": "Text", "indexed": true, "unique": true, "required": true },
+        { "name": "BatchId", "type": "Text", "indexed": true },
+        { "name": "HolderKey", "type": "Text" },
+        { "name": "CreatedUtc", "type": "DateTime" }
+      ],
+      "defaultViewFields": ["BatchId", "HolderKey", "CreatedUtc"]
+    },
+    {
+      "title": "CapacityCounters",
+      "store": "capacity",
+      "standardFields": false,
+      "hidden": true,
+      "$comment": "One item per cohort; ReservedCount updated only with an ETag (If-Match) so concurrent bookings can't both take the last seat.",
+      "fields": [
+        { "name": "BatchId", "type": "Text", "indexed": true, "unique": true, "required": true },
+        { "name": "ReservedCount", "type": "Number" }
+      ],
+      "defaultViewFields": ["BatchId", "ReservedCount"]
+    }
+  ]
+}

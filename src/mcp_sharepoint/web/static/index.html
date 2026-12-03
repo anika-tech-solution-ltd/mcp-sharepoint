@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overview · mcp-sharepoint test console</title>
+  <link rel="stylesheet" href="console.css">
+  <script type="module" src="overview.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">mcp-sharepoint <small>test console</small></div>
+    <nav>
+      <a href="./" aria-current="page">Overview</a>
+      <a href="tools.html">Tool explorer</a>
+      <a href="scenarios.html">Smoke tests</a>
+    </nav>
+    <div class="env" data-env></div>
+  </header>
+
+  <main>
+    <div>
+      <h1>Overview</h1>
+      <p class="lede">Check the server is up, set your access token, and confirm you can connect.</p>
+    </div>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h2>Server</h2>
+        <dl class="kv" id="server-info"><dt>Status</dt><dd>Loading…</dd></dl>
+      </section>
+
+      <section class="panel">
+        <h2>Access token</h2>
+        <p class="muted" id="auth-help">Loading…</p>
+        <label for="token">Bearer token <span class="hint">(kept in this browser tab only)</span></label>
+        <textarea id="token" rows="4" spellcheck="false" autocomplete="off" placeholder="eyJ0eXAiOiJKV1Qi…"></textarea>
+        <div class="row">
+          <button class="primary" id="save-token">Save and test connection</button>
+          <button id="clear-token">Clear</button>
+          <span id="conn-status"></span>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Connection result</h2>
+      <pre class="json" id="conn-output">Not run yet.</pre>
+    </section>
+  </main>
+</body>
+</html>

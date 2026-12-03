@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tool explorer · mcp-sharepoint test console</title>
+  <link rel="stylesheet" href="console.css">
+  <script type="module" src="tools.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">mcp-sharepoint <small>test console</small></div>
+    <nav>
+      <a href="./">Overview</a>
+      <a href="tools.html" aria-current="page">Tool explorer</a>
+      <a href="scenarios.html">Smoke tests</a>
+    </nav>
+    <div class="env" data-env></div>
+  </header>
+
+  <main>
+    <div>
+      <h1>Tool explorer</h1>
+      <p class="lede">Pick a tool, fill in its arguments, and see exactly what the MCP server returns.</p>
+    </div>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h2>Tools</h2>
+        <div class="tool-list" id="tool-list"><span class="muted">Loading…</span></div>
+      </section>
+
+      <section class="panel">
+        <h2 id="tool-title">Arguments</h2>
+        <form id="tool-form"><p class="muted">Select a tool.</p></form>
+        <label for="raw-args">Arguments as JSON <span class="hint">(edits here win over the form)</span></label>
+        <textarea id="raw-args" spellcheck="false">{}</textarea>
+        <div class="row">
+          <button class="primary" id="run" disabled>Call tool</button>
+          <span id="run-status"></span>
+        </div>
+      </section>
+    </div>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h2>Request</h2>
+        <pre class="json" id="request">—</pre>
+      </section>
+      <section class="panel">
+        <h2>Response</h2>
+        <pre class="json" id="response">—</pre>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

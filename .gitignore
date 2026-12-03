@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+reports/
+
+# Secrets and local config - never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+client_secret*
+token.txt
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+scripts/gcp/config.env
+
+# Entra registration summary (tenant/app ids)
+scripts/entra/registration.json
+scripts/entra/registration-write.json
+
+# Local notes with keys/ids: never commit
+mcp-server-keys-*.txt
+*-keys*.txt

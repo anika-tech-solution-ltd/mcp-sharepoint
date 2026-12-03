@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smoke tests · mcp-sharepoint test console</title>
+  <link rel="stylesheet" href="console.css">
+  <script type="module" src="scenarios.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">mcp-sharepoint <small>test console</small></div>
+    <nav>
+      <a href="./">Overview</a>
+      <a href="tools.html">Tool explorer</a>
+      <a href="scenarios.html" aria-current="page">Smoke tests</a>
+    </nav>
+    <div class="env" data-env></div>
+  </header>
+
+  <main>
+    <div>
+      <h1>Smoke tests</h1>
+      <p class="lede">Runs the end-to-end discovery flow and security checks against this deployment.
+        Use it after every deploy.</p>
+    </div>
+
+    <section class="panel">
+      <h2>Options</h2>
+      <div class="grid-2">
+        <div>
+          <label for="site">Site to test <span class="hint">(blank = first site found)</span></label>
+          <input type="text" id="site" placeholder="https://contoso.sharepoint.com/sites/hr">
+        </div>
+        <div>
+          <label for="list">List to test <span class="hint">(blank = first visible list)</span></label>
+          <input type="text" id="list" placeholder="Documents">
+        </div>
+      </div>
+      <div class="row">
+        <button class="primary" id="run-all">Run all checks</button>
+        <span id="summary"></span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <table class="steps">
+        <thead><tr><th>#</th><th>Check</th><th>Result</th><th>Time</th></tr></thead>
+        <tbody id="steps"><tr><td colspan="4" class="muted">Not run yet.</td></tr></tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

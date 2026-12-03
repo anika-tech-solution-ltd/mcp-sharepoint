@@ -1,0 +1,35 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites('contoso.sharepoint.com%2C22222222-2222-2222-2222-222222222222%2Cbbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')/lists",
+  "value": [
+    {
+      "createdDateTime": "2025-02-01T10:00:00Z",
+      "description": "HR policies",
+      "id": "20000000-0000-0000-0000-000000000001",
+      "lastModifiedDateTime": "2026-11-01T09:00:00Z",
+      "name": "Policies",
+      "webUrl": "https://contoso.sharepoint.com/sites/hr/Lists/Policies",
+      "displayName": "Policies",
+      "list": { "contentTypesEnabled": false, "hidden": false, "template": "genericList" }
+    },
+    {
+      "createdDateTime": "2025-02-01T10:00:00Z",
+      "description": "",
+      "id": "20000000-0000-0000-0000-000000000002",
+      "lastModifiedDateTime": "2026-11-01T09:00:00Z",
+      "name": "Shared Documents",
+      "webUrl": "https://contoso.sharepoint.com/sites/hr/Shared%20Documents",
+      "displayName": "Documents",
+      "list": { "contentTypesEnabled": false, "hidden": false, "template": "documentLibrary" }
+    },
+    {
+      "createdDateTime": "2025-02-01T10:00:00Z",
+      "description": "",
+      "id": "20000000-0000-0000-0000-000000000003",
+      "lastModifiedDateTime": "2026-11-01T09:00:00Z",
+      "name": "Workflow Tasks",
+      "webUrl": "https://contoso.sharepoint.com/sites/hr/Lists/Workflow%20Tasks",
+      "displayName": "Workflow Tasks",
+      "list": { "contentTypesEnabled": false, "hidden": true, "template": "tasks" }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "description": "Dry run changes nothing; the per-run limit defers the rest to the next run",
+  "settings": {"max_invites_per_run": 2},
+  "customers": [{"n": 1}, {"n": 2}, {"n": 3}],
+  "runs": [
+    {"dry_run": true, "expect": {"1": "would_onboard", "2": "would_onboard", "3": "deferred"}, "expect_invited": []},
+    {"expect": {"1": "onboarded", "2": "onboarded", "3": "deferred"}},
+    {"expect": {"1": "skipped:already_onboarded", "2": "skipped:already_onboarded", "3": "onboarded"}}
+  ]
+}

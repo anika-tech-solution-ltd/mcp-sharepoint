@@ -1,0 +1,49 @@
+[
+  {
+    "name": "filter by text column",
+    "tool": "sharepoint_list_items",
+    "args": {
+      "site": "https://contoso.sharepoint.com/sites/projects",
+      "list": "Projects",
+      "filter": "fields/Status eq 'Active'"
+    },
+    "expect": {"length": {"items": 2}, "contains": {"items.*.fields.Title": "Copilot Readiness - Northwind"}}
+  },
+  {
+    "name": "filter by number column",
+    "tool": "sharepoint_list_items",
+    "args": {
+      "site": "https://contoso.sharepoint.com/sites/projects",
+      "list": "Projects",
+      "filter": "fields/Budget eq 80000"
+    },
+    "expect": {"length": {"items": 1}, "equals": {"items.0.fields.Status": "Closed"}}
+  },
+  {
+    "name": "order descending",
+    "tool": "sharepoint_list_items",
+    "args": {
+      "site": "https://contoso.sharepoint.com/sites/projects",
+      "list": "Projects",
+      "order_by": "fields/Budget desc",
+      "top": 1
+    },
+    "expect": {"equals": {"items.0.fields.Budget": 120000}}
+  },
+  {
+    "name": "select only requested columns",
+    "tool": "sharepoint_list_items",
+    "args": {
+      "site": "https://contoso.sharepoint.com/sites/projects",
+      "list": "Risks",
+      "fields": ["Severity"]
+    },
+    "expect": {"equals": {"items.0.fields.Severity": "High"}, "absent": ["items.0.fields.Title"]}
+  },
+  {
+    "name": "list title lookup is case-insensitive",
+    "tool": "sharepoint_list_items",
+    "args": {"site": "https://contoso.sharepoint.com/sites/projects", "list": "risks"},
+    "expect": {"length": {"items": 1}}
+  }
+]
