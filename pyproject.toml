@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mcp-sharepoint"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Model Context Protocol server exposing SharePoint Online (via Microsoft Graph) to Claude and other MCP clients."
 readme = "README.md"
 license = "Apache-2.0"
