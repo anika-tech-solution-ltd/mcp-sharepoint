@@ -88,9 +88,15 @@ def test_tools_listed():
 
 @pytest.mark.skipif(not TOKEN, reason="MCPSP_LIVE_TOKEN not set")
 def test_discovery_flow_against_tenant():
-    sites = call("sharepoint_list_sites", {"top": 5})
-    assert sites["sites"], "No sites visible - check Graph application permissions / Sites.Selected grants"
-    site = SITE or sites["sites"][0]["id"]
+    r = rpc("tools/call", {"name": "sharepoint_list_sites", "arguments": {"top": 5}}).json()["result"]
+    if r.get("isError"):
+        # Site search needs a tenant-wide permission; with Sites.Selected Graph answers 403.
+        assert '"accessDenied"' in r["content"][0]["text"], r["content"][0]["text"]
+        assert SITE, "site search is not allowed (Sites.Selected): pass a site URL to smoke-test"
+        site = SITE
+    else:
+        assert r["structuredContent"]["sites"], "No sites visible - check the Sites.Selected grants"
+        site = SITE or r["structuredContent"]["sites"][0]["id"]
     detail = call("sharepoint_get_site", {"site": site})
     lists = call("sharepoint_list_lists", {"site": detail["id"]})
     assert lists["lists"], "site has no visible lists"

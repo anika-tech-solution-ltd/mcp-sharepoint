@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Read-only smoke test against a deployed server (run after every deploy).
 # Usage: scripts/smoke-test.sh https://mcp-sharepoint-xxxx.run.app [token-file] [site-url]
+# Pass site-url when the read app has Sites.Selected only (site search is then refused).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ -n "${PYTHON:-}" ]; then PY="$PYTHON"

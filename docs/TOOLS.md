@@ -60,6 +60,9 @@ Pagination: list tools return `next_page_token`; pass it back as `page_token`.
 ### `sharepoint_list_sites`
 Search the sites the server can read.
 
+Site search needs a tenant-wide Graph permission (`Sites.Read.All`). With `Sites.Selected` only (the
+AnikaTech set-up) Graph refuses it: `accessDenied`, 403. Pass site URLs to the other tools instead.
+
 | Arg | Type | Default | |
 |---|---|---|---|
 | `search` | string | `*` | keyword; `*` = all |
