@@ -27,7 +27,7 @@ def schema() -> RecordsSchema:
 
 # --- loading ------------------------------------------------------------------------------------
 def test_bundled_schema_loads(schema):
-    assert schema.version == "2026-12-02"
+    assert schema.version == "2026-12-03"
     assert {"contacts", "idempotencyclaims", "seatreservations", "capacitycounters"} <= set(schema.lists)
     contacts = schema.list_spec("contacts")
     assert contacts.title == "Contacts"
@@ -36,6 +36,16 @@ def test_bundled_schema_loads(schema):
     claims = schema.list_spec("IdempotencyClaims")
     assert claims.hidden and "RecordId" not in claims.fields  # standardFields: false
     assert "Title" in schema.list_spec("Courses").fields and "Title" not in contacts.fields
+
+
+def test_bundled_schema_has_course_batch_cohort_handle(schema):
+    # schemaVersion 2026-12-03: orders are matched to cohorts by this indexed Text column.
+    batches = schema.list_spec("CourseBatches")
+    assert batches.fields["ShopifyCohortHandle"].type == "Text"
+    assert "ShopifyCohortHandle" in batches.indexed_fields
+    schema.validate("CourseBatches", {"ShopifyCohortHandle": "ai-foundations-2027-01"}, creating=False)
+    with pytest.raises(InvalidInputError, match="expected a Text"):
+        schema.validate("CourseBatches", {"ShopifyCohortHandle": 5}, creating=False)
 
 
 def test_schema_path_and_content_errors(tmp_path):
@@ -254,7 +264,7 @@ def _settings(**kw) -> Settings:
 def test_config_checks_schema_and_deletable_lists():
     s = _settings(list_write_deletable_lists="IdempotencyClaims,SeatReservations")
     summary = s.public_summary()
-    assert summary["list_write_schema_version"] == "2026-12-02"
+    assert summary["list_write_schema_version"] == "2026-12-03"
     assert summary["list_write_deletable_lists"] == ["IdempotencyClaims", "SeatReservations"]
     with pytest.raises(ValueError, match="not in the records schema"):
         _settings(list_write_deletable_lists="Contacts2")
@@ -272,7 +282,7 @@ def test_check_list_write_cli_runs_the_smoke_test_with_a_schema(monkeypatch):
     result = CliRunner().invoke(app, ["check-list-write", "--list", "IdempotencyClaims"])
     assert result.exit_code == 0, result.output
     for line in (
-        "Records schema 2026-12-02",
+        "Records schema 2026-12-03",
         "every schema list exists",
         "duplicate ClaimKey -> conflict",
         "stale etag -> preconditionFailed",

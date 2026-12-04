@@ -1,6 +1,6 @@
 {
   "$comment": "SharePoint lists for /sites/AnikaTechAcademy. Source of truth for Provision-AcademyLists.ps1 and the MCP server's field allowlists. Internal names are PascalCase of the backend property (backend/domain/types.ts); tests/unit/sharepoint-schema.test.ts keeps them in step. Every entity list also gets RecordId (GUID, unique), CreatedUtc and UpdatedUtc. 'planned' = designed (docs/registration-validation.md, CLAUDE.md §6) but not yet written by the code.",
-  "schemaVersion": "2026-12-02",
+  "schemaVersion": "2026-12-03",
   "lists": [
     {
       "title": "Contacts",
@@ -119,7 +119,8 @@
         { "name": "Instructor", "type": "Text" },
         { "name": "Capacity", "type": "Number" },
         { "name": "Status", "type": "Choice", "choices": ["Draft", "Open", "Confirmed", "Cancelled", "Completed"], "indexed": true },
-        { "name": "ShopifyVariantRefs", "type": "Note" }
+        { "name": "ShopifyVariantRefs", "type": "Note" },
+        { "name": "ShopifyCohortHandle", "type": "Text", "indexed": true }
       ],
       "defaultViewFields": ["CohortCode", "CourseId", "Status", "StartUtc", "DecisionUtc", "MinSeats", "Capacity", "Instructor"]
     },
