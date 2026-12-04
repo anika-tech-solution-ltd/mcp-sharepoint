@@ -20,7 +20,7 @@ there is no token and the role checks are skipped.
 |---|---|
 | Writable lists (list write tools) | `https://anikatech.sharepoint.com/sites/AnikaTechAcademy` (default for `site_url`) |
 | Lists on that site (checked 2026-12-02) | AgentAuditLog, AssessmentAttempts, Bookings, Campaigns, Certificates, Communications, ConsentRecords, Contacts, CourseBatches, Courses, Enrolments, Entitlements, FunnelEvents, Leads, LearningRoadmaps, ReviewItems, Suppressions; hidden: CapacityCounters, IdempotencyClaims, SeatReservations |
-| Records schema | the funnel's `lists.json`, `schemaVersion` 2026-12-02 (bundled as `academy-records-schema.json`) |
+| Records schema | the funnel's `lists.json`, `schemaVersion` 2026-12-03 (bundled as `academy-records-schema.json`) |
 | Deletable lists | IdempotencyClaims, SeatReservations |
 | Catalog site (every learner gets read) | `https://anikatech.sharepoint.com/sites/CourseCatalog` |
 | Course sites (granted on purchase) | none yet (`MCPSP_REGISTRATION_SITES`) |

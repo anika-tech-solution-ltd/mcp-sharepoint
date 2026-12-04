@@ -5,6 +5,13 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-12-04
+
+### Changed
+- Records schema updated to the funnel's `lists.json` `schemaVersion` 2026-12-03
+  (`academy-records-schema.json`): adds `CourseBatches.ShopifyCohortHandle` (Text, indexed), so list
+  writes and indexed filters can use it. The column is already provisioned on AnikaTechAcademy.
+
 ## [0.1.0] — 2026-12-03
 
 First release. Deployed to Google Cloud Run (europe-west2) and verified against the live tenant.
